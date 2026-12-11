@@ -19,3 +19,5 @@ The test command uses Node's runner with tsx and serial test files. The project 
 - Run the HTTP and direct MySQL suites separately against independently reset disposable environments when diagnosing failures. The direct suite mutates checkout settings. The HTTP suites include destructive test-data cleanup and must never target a database containing real records. Omit both opt-ins for a database-free run.
 
 Before feature work, capture integration results for authentication, direct authorization, Paystack verification and webhook, manual approvals, activation, dues and cleanup. Subsequent QA must also cover navigation and responsive UI, exact IDs for Views, simultaneous duplicate attempts, all-page exports, account removal protections, SMTP restrictions and reminders in a mail sink. Rehearse any future schema changes on staging and retain migration and rollback results. None of the skipped suites or browser scenarios can be counted as passing from the baseline.
+
+The [Phase 3 staging record](STAGING_VERIFICATION.md) records successful runs of all five opt-in suites on synthetic MySQL and the isolated restore comparison.

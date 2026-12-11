@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 3 staging verification
+
+- Recorded isolated MySQL initialization, five passing integration suites, capture-only SMTP and the synthetic backup and rollback rehearsal in [staging verification](STAGING_VERIFICATION.md).
+
 ## Phase 2 documentation
 
 - Added the source-backed technical handover, operating guides and permanent repository development rules.

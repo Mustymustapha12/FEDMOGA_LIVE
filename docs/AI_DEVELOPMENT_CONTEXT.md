@@ -27,3 +27,7 @@ Registration fees and dues are separate. Dues coverage extends from the day afte
 ## Unknowns to resolve
 
 Production schema drift, duplicate counts, exact bank-transfer intake before approval, deployed job configuration, active backup policy and restore time have not been verified. Confirm the mapping for an awaiting-bank-approval filter and any proposed change to owing or arrears semantics before implementation. Push only to the authorized development branch. Verify the host's deployment branch before any release activity.
+
+## Phase 3 result
+
+The [staging verification record](STAGING_VERIFICATION.md) documents the disposable MySQL instance, successful integration runs, mail sink and backup/restore/rollback rehearsal. Start the View work only after Phase 3 approval.
