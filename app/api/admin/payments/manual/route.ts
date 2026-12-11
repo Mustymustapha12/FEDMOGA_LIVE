@@ -3,6 +3,7 @@ import { readJson, HttpError } from "../../../../../server/security";
 import {
   approveManualPayments,
   parseManualCsv,
+  recordBankSubmission,
   reviewManualEntries,
 } from "../../../../../server/manual-payments";
 export async function POST(req: Request) {
@@ -15,6 +16,17 @@ export async function POST(req: Request) {
       return Response.json(
         { entries: await reviewManualEntries(parseManualCsv(input.csv)) },
         { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (input.action === "submit-bank") {
+      const id = await recordBankSubmission(
+        input.entry,
+        admin.email,
+        input.mode,
+      );
+      return Response.json(
+        { id, message: "Bank transfer recorded and awaiting approval." },
+        { status: 201 },
       );
     }
     if (input.confirmed !== true)

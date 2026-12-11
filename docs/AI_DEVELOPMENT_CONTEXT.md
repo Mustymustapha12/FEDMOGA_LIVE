@@ -21,7 +21,7 @@ Registration fees and dues are separate. Dues coverage extends from the day afte
 
 1. Review Phase 2. Establish disposable MySQL staging, verify isolation and rehearse backup and recovery with synthetic data. Run the five skipped integration suites and capture baseline UI behavior.
 2. Phase 4 repaired both record Views. Phase 5 added duplicate review and prevention without new constraints. The approved navigation alignment and unified registration filters and pagination are still pending.
-3. Phase 6 completed the administrator member list and renewal ledger using the existing financial and calendar rules. Phase 7 added audited soft deactivation and Super Admin SMTP configuration. Continue reporting and reminder work only after Phase 7 approval.
+3. Phase 6 completed the administrator member list and renewal ledger using the existing financial and calendar rules. Phase 7 added audited soft deactivation and Super Admin SMTP configuration. Phase 8 completed registration and membership reports, financial history, full filtered CSVs, and tracked dues reminders.
 4. Run full regression and role tests, update docs and push reviewed logical commits to the development branch. Approval is required for any merge or deployment. Domain migration is out of scope.
 
 ## Unknowns to resolve
@@ -43,3 +43,7 @@ See the [membership workflow](MEMBERSHIP_WORKFLOW.md) for the current member and
 ## Phase 7 result
 
 Read [account permissions](USER_ROLES_AND_PERMISSIONS.md) before changing any account state or session operation. Accounts retain their existing identities and financial links after soft deactivation. For mail configuration and recovery, use the [email guide](EMAIL_AND_NOTIFICATIONS.md) and [environment guide](ENVIRONMENT_CONFIGURATION.md). The deployment allowlist and independent SMTP key must be set before configuring a saved endpoint.
+
+## Phase 8 result
+
+See [reports and exports](REPORTS_AND_EXPORTS.md) for the authoritative row definitions and reuse the same SQL scope for report totals, pages, downloads, and reminder selections. See [email and notifications](EMAIL_AND_NOTIFICATIONS.md) for explicit preview, eligibility, same-day deduplication, and retry outcome handling. [The data plan](PHASE_8_DATA_PLAN.md) describes the additive tables and downgrade considerations. Production rollout remains separately authorized.

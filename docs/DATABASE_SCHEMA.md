@@ -33,3 +33,9 @@ The admin member list joins members to their registration as before and classifi
 No new tables or columns were added. Deactivation retains the existing `admins` and `members` rows, changes active/enabled flags and revokes credentials. Only the target's authentication session rows are removed. Unused member token rows are retained with a consumption timestamp. Foreign keys remain intact and the deactivation transaction never invokes parent deletion. Audit targets identify the account type and ID.
 
 The `settings` row `smtp_configuration` holds a revision and an AES-256-GCM encrypted SMTP configuration envelope, including authentication credentials. `smtp_connection_test` stores connection result and timestamps by revision. The separate SMTP key lives in the server secret store. SMTP changes and tests append scoped events to the existing audit table without recording credentials or message recipients.
+
+## Phase 8 additive tables
+
+`bank_transfer_submissions` stores an intake record keyed by mode and external reference, with the reported amount/date and submitting administrator. Approval writes the existing payment and manual approval rows and records the payment ID on the submission in the same transaction. Pending intake contributes zero to confirmed balances. Superseded intake stays available for audit.
+
+`dues_reminder_tracking` stores the daily dedupe key, member and recipient snapshot, initiating administrator or scheduler, kind, plan, amount and date, eligibility fingerprint, and queue/attempt times. It joins `email_jobs` by the existing unique dedupe key. These tables do not cascade from financial or membership tables. If an older sanctioned synthetic cleanup removes the job, the reminder record shows that its queue data is unavailable. See the [data and recovery plan](PHASE_8_DATA_PLAN.md).

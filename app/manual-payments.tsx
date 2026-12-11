@@ -56,14 +56,22 @@ export default function ManualPayments({
         paidDate: f.get("paidDate"),
         externalReference: f.get("externalReference"),
       };
+      const submitter = (e.nativeEvent as SubmitEvent).submitter;
+      const awaiting =
+        submitter instanceof HTMLButtonElement &&
+        submitter.value === "submit-bank";
       const result = await post("/api/admin/payments/manual", {
-        action: "single",
+        action: awaiting ? "submit-bank" : "single",
         entry,
         mode,
         confirmed: f.get("confirmed") === "on",
       });
-      setApproved(result.payments);
       element.reset();
+      if (awaiting) {
+        onNotice(result.message);
+        return;
+      }
+      setApproved(result.payments);
       await onRefresh();
       onNotice(
         "Payment approved. Share the private registration link below. No new payment is required.",
@@ -203,14 +211,19 @@ export default function ManualPayments({
           </label>
         </div>
         <label>
-          <input type="checkbox" name="confirmed" required /> I checked the bank
-          or Paystack records and confirm this payment was received.
+          <input type="checkbox" name="confirmed" /> I checked the bank or
+          Paystack records and confirm this payment was received.
         </label>
-        <button disabled={busy}>
-          {busy
-            ? "Please wait…"
-            : "Approve payment and create registration link"}
-        </button>
+        <div className="button-row">
+          <button disabled={busy} className="secondary">
+            {busy
+              ? "Please wait…"
+              : "Approve payment and create registration link"}
+          </button>
+          <button disabled={busy} className="secondary" value="submit-bank">
+            Record transfer awaiting approval
+          </button>
+        </div>
       </form>
       {superAdmin && (
         <section className="card" style={{ marginTop: 20 }}>

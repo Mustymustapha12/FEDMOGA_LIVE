@@ -102,6 +102,46 @@ export async function reviewManualEntries(values: unknown[]) {
   }
   return entries;
 }
+export async function recordBankSubmission(
+  value: unknown,
+  actor: string,
+  mode: unknown,
+) {
+  if (mode !== "live" && mode !== "test")
+    throw new HttpError("Choose test or live records");
+  const entry = validateManualEntry(value);
+  return registrationTransaction(async (db) => {
+    await checkDuplicate(entry, db);
+    const id = crypto.randomUUID();
+    const result = await db
+      .prepare(
+        `
+      INSERT IGNORE INTO bank_transfer_submissions
+        (id,external_reference,mode,name,email,phone,amount_kobo,reported_date,submitted_by,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        id,
+        entry.externalReference,
+        mode,
+        entry.name,
+        entry.email,
+        entry.phone,
+        Number(entry.amount) * 100,
+        entry.paidDate,
+        actor,
+        new Date().toISOString(),
+      )
+      .run();
+    if (!result.meta.changes)
+      throw new HttpError(
+        "This reference is already awaiting bank approval.",
+        409,
+      );
+    return id;
+  });
+}
+
 export async function approveManualPayments(
   values: unknown[],
   actor: string,
@@ -115,6 +155,27 @@ export async function approveManualPayments(
       const results = [];
       for (const entry of entries) {
         await checkDuplicate(entry, db);
+        const submission = await db
+          .prepare(
+            `SELECT id,email,approved_payment_id FROM bank_transfer_submissions
+          WHERE external_reference=? AND mode=? FOR UPDATE`,
+          )
+          .bind(entry.externalReference, mode)
+          .first<{
+            id: string;
+            email: string;
+            approved_payment_id: string | null;
+          }>();
+        if (submission?.approved_payment_id)
+          throw new HttpError(
+            "This bank submission was already approved.",
+            409,
+          );
+        if (submission && submission.email !== entry.email)
+          throw new HttpError(
+            "The email must match the recorded bank submission.",
+            409,
+          );
         const id = crypto.randomUUID(),
           reference = "FEDMOGA-MANUAL-" + crypto.randomUUID(),
           token = randomBytes(32).toString("hex"),
@@ -147,6 +208,13 @@ export async function approveManualPayments(
           )
           .bind(id, entry.externalReference, actor, now)
           .run();
+        if (submission)
+          await db
+            .prepare(
+              "UPDATE bank_transfer_submissions SET approved_payment_id=? WHERE id=?",
+            )
+            .bind(id, submission.id)
+            .run();
         await db
           .prepare(
             "INSERT INTO audit_logs(id,actor,action,target,created_at) VALUES(?,?,?,?,?)",

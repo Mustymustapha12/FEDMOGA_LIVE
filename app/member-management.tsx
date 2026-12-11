@@ -12,7 +12,7 @@ import {
   memberPaymentStatus,
   naira,
 } from "./membership-display";
-import { downloadReport } from "./report-data";
+import { DuesReminderButton } from "./dues-reminders";
 
 const cohorts = [
   ["all", "All Members", "all"],
@@ -424,67 +424,21 @@ function Directory({
   );
 }
 
-async function exportExistingDues() {
-  const data = await read<{
-    payments: {
-      reference: string;
-      name: string;
-      email: string;
-      plan: string;
-      amount_kobo: number;
-      source: string;
-      status: string;
-      period_start: string | null;
-      period_end: string | null;
-      approved_by: string | null;
-    }[];
-  }>("/api/admin/members/state");
-  downloadReport("fedmoga-dues.csv", [
-    [
-      "Reference",
-      "Name",
-      "Email",
-      "Plan",
-      "Amount",
-      "Source",
-      "Status",
-      "Start",
-      "End",
-      "Approved by",
-    ],
-    ...data.payments.map((p) => [
-      p.reference,
-      p.name,
-      p.email,
-      p.plan,
-      Number(p.amount_kobo) / 100,
-      p.source,
-      p.status,
-      p.period_start,
-      p.period_end,
-      p.approved_by,
-    ]),
-  ]);
-}
-
 function Renewals({
   revision,
   onView,
   openMembers,
   openSettings,
-  onNotice,
 }: {
   revision: number;
   onView: (id: string) => void;
   openMembers: (cohort: MemberCohort) => void;
   openSettings: () => void;
-  onNotice: (message: string) => void;
 }) {
   const [draft, setDraft] = useState(renewalFilters);
   const [applied, setApplied] = useState(renewalFilters);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(25);
-  const [exporting, setExporting] = useState(false);
   const params = new URLSearchParams({
     ...applied,
     page: String(page),
@@ -494,16 +448,6 @@ function Renewals({
     "/api/admin/dues/renewals?" + params,
     revision,
   );
-  async function exportDues() {
-    setExporting(true);
-    try {
-      await exportExistingDues();
-    } catch (error) {
-      onNotice(String(error));
-    } finally {
-      setExporting(false);
-    }
-  }
   return (
     <section>
       <div className="toolbar">
@@ -610,14 +554,12 @@ function Renewals({
           >
             Clear filters
           </button>
-          <button
-            type="button"
+          <a
             className="secondary"
-            disabled={exporting}
-            onClick={exportDues}
+            href="/api/admin/reports?kind=payments&category=dues&format=csv"
           >
-            {exporting ? "Preparing export…" : "Export all dues payments"}
-          </button>
+            Export all dues payments
+          </a>
         </div>
       </form>
       <Pagination
@@ -728,7 +670,6 @@ export default function MemberManagement({
   superAdmin,
   openMembers,
   openSettings,
-  onNotice,
 }: {
   section: "members" | "renewals";
   initialCohort: MemberCohort;
@@ -736,7 +677,6 @@ export default function MemberManagement({
   superAdmin: boolean;
   openMembers: (cohort: MemberCohort) => void;
   openSettings: () => void;
-  onNotice: (message: string) => void;
 }) {
   const [id, setId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -774,13 +714,10 @@ export default function MemberManagement({
     return (
       <>
         <div className="button-row">
-          <button
-            className="secondary"
+          <DuesReminderButton
+            target={{ memberId: member.id }}
             disabled={busy}
-            onClick={() => action(member, "reminder")}
-          >
-            Dues reminder
-          </button>
+          />
           <button
             className="secondary"
             disabled={busy}
@@ -841,7 +778,6 @@ export default function MemberManagement({
           onView={open}
           openMembers={openMembers}
           openSettings={openSettings}
-          onNotice={onNotice}
         />
       )}
       {id && (

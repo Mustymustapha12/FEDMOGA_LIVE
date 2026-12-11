@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 8 reports and reminders
+
+- Added registration and membership reports, combined payment history and full filtered streaming CSV exports.
+- Recorded awaiting bank-transfer submissions separately from paid transactions. Added previewed and confirmed dues reminders with eligibility recheck, deduplication and SMTP outcome tracking.
+- Added two tables through existing schema initialization. Existing payment verification and balance rules were preserved.
+
 ## Phase 7 account lifecycle and SMTP
 
 - Added role-checked account deactivation with email confirmation, authentication revocation and preserved registration and financial history.

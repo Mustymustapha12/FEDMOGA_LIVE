@@ -1,42 +1,52 @@
-import { database } from "./database";
-import { Member } from "./members";
-import { today, addDays, periodEnd, validPlan } from "./calendar";
-import { brandedMail, enqueueMail } from "./mail-jobs";
+import { setting } from "../app/lib";
+import { database, transaction } from "./database";
+import { duesConfig } from "./dues";
+import { addDays, periodEnd, today, validPlan } from "./calendar";
+import {
+  eligibleReminder,
+  reminderMemberFields,
+  type ReminderMember,
+} from "./dues-reminder-policy";
+import { enqueueDuesReminder } from "./dues-reminders";
+
 export async function scheduleDuesReminders(date = today()) {
+  const mode = await setting("paystack_mode", "test");
+  const config = await duesConfig();
   let queued = 0;
-  const rows = await database()
-    .prepare(
-      "SELECT * FROM members WHERE enabled=1 AND email_verified_at IS NOT NULL",
-    )
-    .all<Member>();
-  for (const m of rows.results) {
-    const plan = validPlan(m.preferred_plan) ? m.preferred_plan : "monthly",
-      due = m.paid_until || periodEnd(m.created_at.slice(0, 10), plan);
-    if (
-      ![
-        addDays(due, -7),
-        addDays(due, -1),
-        due,
-        addDays(due, 1),
-        addDays(due, 7),
-        addDays(due, 30),
-      ].includes(date)
-    )
-      continue;
-    await enqueueMail(
-      `dues-reminder:${m.id}:${due}:${date}`,
-      brandedMail(m.email, "FEDMOGA dues reminder", "Your membership dues", [
-        "Hello " + m.name + ".",
-        "Your membership payment date is " + due + ".",
-        date > due
-          ? "Your membership dues are overdue. Sign in to renew."
-          : "Sign in to renew before the due date.",
-        "Choose monthly, quarterly or annual payment. There are no automatic deductions.",
-      ]),
-      database(),
-      m.id,
-    );
-    queued++;
+  let after = "";
+  for (;;) {
+    const { results } = await database()
+      .prepare(
+        `SELECT ${reminderMemberFields}
+      FROM members WHERE mode=? AND enabled=1 AND email_verified_at IS NOT NULL AND id>? ORDER BY id LIMIT 100`,
+      )
+      .bind(mode, after)
+      .all<ReminderMember>();
+    if (!results.length) break;
+    await transaction(async (db) => {
+      for (const member of results) {
+        const recipient = eligibleReminder(member, config, date);
+        if (!recipient) continue;
+        const plan = validPlan(member.preferred_plan)
+          ? member.preferred_plan
+          : "monthly";
+        const due =
+          member.paid_until || periodEnd(member.created_at.slice(0, 10), plan);
+        if (![1, 7, 30].some((days) => addDays(due, days) === date)) continue;
+        if (
+          await enqueueDuesReminder(
+            db,
+            recipient,
+            "Scheduler",
+            "scheduled",
+            date,
+          )
+        )
+          queued++;
+      }
+    });
+    after = results[results.length - 1].id;
+    if (results.length < 100) break;
   }
   return { eligible: queued };
 }

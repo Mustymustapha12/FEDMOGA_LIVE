@@ -72,16 +72,42 @@ function transportFor(config: SmtpConfig) {
   });
 }
 
+export class MailDeliveryError extends HttpError {
+  constructor(
+    message: string,
+    public outcome: "retry" | "failed" | "uncertain",
+  ) {
+    super(message, 503);
+  }
+}
+
 function smtpError(error: unknown) {
   if (error instanceof HttpError) return error;
-  const code = (error as { code?: string } | null)?.code;
-  return new HttpError(
+  const detail = error as {
+    code?: string;
+    responseCode?: number;
+    command?: string;
+  } | null;
+  const code = detail?.code;
+  const responseCode = detail?.responseCode ?? 0;
+  const connectionFailure =
+    ["ECONNREFUSED", "EAI_AGAIN", "EDNS"].includes(code || "") ||
+    (["ECONNECTION", "ETIMEDOUT"].includes(code || "") &&
+      detail?.command === "CONN");
+  const outcome =
+    (responseCode >= 400 && responseCode < 500) || connectionFailure
+      ? "retry"
+      : responseCode >= 500 ||
+          ["EAUTH", "EENVELOPE", "ETLS"].includes(code || "")
+        ? "failed"
+        : "uncertain";
+  return new MailDeliveryError(
     code === "EAUTH"
       ? "Email authentication failed. Check the SMTP credentials."
       : code === "EENVELOPE"
         ? "Email sender or recipient was rejected. Check the mailbox and sender settings."
         : "Unable to reach or use the mail server. Check the SMTP host, port and TLS settings.",
-    503,
+    outcome,
   );
 }
 

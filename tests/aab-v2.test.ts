@@ -345,11 +345,11 @@ test(
       .prepare("UPDATE members SET paid_until='2026-10-31' WHERE id=?")
       .bind(m.id)
       .run();
-    await scheduleDuesReminders("2026-10-24");
-    await scheduleDuesReminders("2026-10-24");
+    await scheduleDuesReminders("2026-11-01");
+    await scheduleDuesReminders("2026-11-01");
     const reminder = await db
       .prepare("SELECT COUNT(*) as total FROM email_jobs WHERE dedupe_key=?")
-      .bind(`dues-reminder:${m.id}:2026-10-31:2026-10-24`)
+      .bind(`dues-reminder-v2:${m.id}:2026-11-01`)
       .first<{ total: number }>();
     assert.equal(reminder?.total, 1);
     const oldTransport = nodemailer.createTransport;

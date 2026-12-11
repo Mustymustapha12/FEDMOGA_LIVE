@@ -1,0 +1,589 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { ReportKind, reportPage } from "../server/admin-reports";
+import { duesPlanLabel, naira } from "./membership-display";
+import { DuesReminderButton, DuesReminderHistory } from "./dues-reminders";
+
+type Report = Awaited<ReturnType<typeof reportPage>>;
+type Row = Report["rows"][number];
+const statusLabels: Record<string, string> = {
+  SUCCESS: "Paid",
+  PENDING: "Pending",
+  FAILED: "Failed",
+  AWAITING_APPROVAL: "Awaiting bank approval",
+  active: "Active",
+  overdue: "Overdue",
+  inactive: "Inactive",
+};
+const reports = {
+  members: "Membership Reports",
+  registrations: "Registration Reports",
+  payments: "Payment History",
+};
+const choices = {
+  mode: [
+    ["test", "Test"],
+    ["live", "Live"],
+  ],
+  status: [
+    ["all", "All"],
+    ["SUCCESS", "Paid"],
+    ["PENDING", "Pending"],
+    ["AWAITING_APPROVAL", "Awaiting bank approval"],
+    ["FAILED", "Failed"],
+  ],
+  memberStatus: [
+    ["all", "All"],
+    ["active", "Active"],
+    ["overdue", "Overdue"],
+    ["inactive", "Inactive"],
+  ],
+  cohort: [
+    ["all", "All members"],
+    ["up-to-date", "Paid / up to date"],
+    ["owing", "Owing"],
+    ["overdue", "Overdue"],
+    ["expiring", "Expiring in 30 days"],
+  ],
+  method: [
+    ["all", "All"],
+    ["online", "Online / Paystack"],
+    ["manual", "Bank transfer / manual"],
+  ],
+  completion: [
+    ["all", "All"],
+    ["completed", "Completed"],
+    ["incomplete", "Incomplete"],
+  ],
+  category: [
+    ["all", "All"],
+    ["registration", "Registration"],
+    ["dues", "Membership dues"],
+  ],
+  plan: [
+    ["all", "All"],
+    ["monthly", "Monthly"],
+    ["quarterly", "Quarterly"],
+    ["annually", "Annual"],
+  ],
+} as const;
+type Field = {
+  key: string;
+  label: string;
+  date?: boolean;
+  options?: readonly (readonly [string, string])[];
+};
+const labels = {
+  members: [
+    ["total", "Matching members"],
+    ["active", "Active / paid up to date"],
+    ["owing", "Owing dues"],
+    ["overdue", "Overdue"],
+    ["expiring", "Expiring in 30 days"],
+    ["monthly", "Monthly plan"],
+    ["quarterly", "Quarterly plan"],
+    ["annually", "Annual plan"],
+    ["estimatedOutstanding", "Estimated outstanding"],
+    ["confirmedPayments", "Confirmed dues payments"],
+    ["pendingPayments", "Pending dues payments"],
+    ["renewals", "Confirmed renewals"],
+  ],
+  registrations: [
+    ["total", "Registration records"],
+    ["completed", "Completed registrations"],
+    ["incomplete", "Incomplete records"],
+    ["paid", "Paid transactions"],
+    ["pending", "Pending payments"],
+    ["awaiting", "Awaiting bank approval"],
+    ["approvedBank", "Approved bank / manual"],
+    ["online", "Online attempts"],
+    ["bank", "Bank / manual records"],
+    ["registrationPaidKobo", "Confirmed registration fees"],
+  ],
+  payments: [
+    ["total", "Payment records"],
+    ["paid", "Paid"],
+    ["pending", "Pending"],
+    ["failed", "Recorded failures"],
+    ["awaiting", "Awaiting bank approval"],
+    ["approvedBank", "Approved bank / manual"],
+    ["registrationPaidKobo", "Confirmed registration fees"],
+    ["duesPaidKobo", "Confirmed dues"],
+  ],
+} as const;
+
+function filterFields(kind: ReportKind): Field[] {
+  const common = [
+    { key: "mode", label: "Payment mode", options: choices.mode },
+    { key: "name", label: "Name" },
+    { key: "email", label: "Email" },
+    { key: "phone", label: "Phone" },
+  ];
+  const payment = [
+    { key: "paymentFrom", label: "Payment date from", date: true },
+    { key: "paymentTo", label: "Payment date through", date: true },
+  ];
+  if (kind === "members")
+    return [
+      ...common,
+      {
+        key: "status",
+        label: "Membership status",
+        options: choices.memberStatus,
+      },
+      { key: "cohort", label: "Member group", options: choices.cohort },
+      { key: "plan", label: "Dues plan", options: choices.plan },
+      { key: "expiryFrom", label: "Expiry from", date: true },
+      { key: "expiryTo", label: "Expiry through", date: true },
+      ...payment,
+    ];
+  return [
+    ...common,
+    ...(kind === "registrations"
+      ? [
+          {
+            key: "registrationFrom",
+            label: "Registration started from",
+            date: true,
+          },
+          {
+            key: "registrationTo",
+            label: "Registration started through",
+            date: true,
+          },
+          {
+            key: "completion",
+            label: "Completion",
+            options: choices.completion,
+          },
+        ]
+      : [
+          {
+            key: "category",
+            label: "Payment category",
+            options: choices.category,
+          },
+        ]),
+    { key: "status", label: "Payment status", options: choices.status },
+    { key: "method", label: "Payment method", options: choices.method },
+    { key: "reference", label: "Transaction reference" },
+    ...payment,
+  ];
+}
+
+type ViewKey = { registrationId: string } | { paymentId: string };
+export default function AdminReports({
+  kind,
+  mode,
+  onRegistration,
+  onMember,
+  onDelete,
+}: {
+  kind: ReportKind;
+  mode: string;
+  onRegistration: (key: ViewKey) => void;
+  onMember: (id: string) => void;
+  onDelete?: (id: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState<Record<string, string>>({ mode });
+  const [applied, setApplied] = useState<Record<string, string>>({ mode });
+  const [page, setPage] = useState(1),
+    [size, setSize] = useState(25),
+    [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<Report | null>(null),
+    [error, setError] = useState("");
+  const [history, setHistory] = useState(false),
+    [deliveryRevision, setDeliveryRevision] = useState(0);
+  const params = new URLSearchParams({ kind, ...applied }).toString();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/admin/reports?" + params + "&page=" + page + "&size=" + size, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok)
+          throw Error(body.error || "Could not load this report.");
+        if (!controller.signal.aborted) {
+          setResult(body);
+          setError("");
+        }
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setError(error.message);
+      });
+    return () => controller.abort();
+  }, [params, page, size, revision]);
+  const fields = filterFields(kind);
+  const membership = kind === "members";
+  const title = reports[kind];
+  function action(row: Row) {
+    if (membership && row.id)
+      return (
+        <button className="secondary" onClick={() => onMember(String(row.id))}>
+          View member
+        </button>
+      );
+    if (row.category === "dues" && row.memberId)
+      return (
+        <button
+          className="secondary"
+          onClick={() => onMember(String(row.memberId))}
+        >
+          View member
+        </button>
+      );
+    if (row.paymentId)
+      return (
+        <>
+          <button
+            className="secondary"
+            onClick={() =>
+              onRegistration(
+                row.registrationId
+                  ? { registrationId: String(row.registrationId) }
+                  : { paymentId: String(row.paymentId) },
+              )
+            }
+          >
+            View registration
+          </button>
+          {kind === "payments" &&
+            row.method === "manual" &&
+            row.approvedBy &&
+            onDelete && (
+              <button
+                className="secondary"
+                onClick={async () => {
+                  if (await onDelete(String(row.paymentId)))
+                    setRevision((value) => value + 1);
+                }}
+              >
+                Delete manual test entry
+              </button>
+            )}
+        </>
+      );
+    return null;
+  }
+  const headers = membership
+    ? [
+        "Member",
+        "Status / plan",
+        "Expiry",
+        "Confirmed dues",
+        "Estimated outstanding",
+        "Renewals",
+        "Action",
+      ]
+    : [
+        "Record",
+        "Payment",
+        "Reference",
+        "Dates",
+        "Amount",
+        "Approval",
+        "Action",
+      ];
+  return (
+    <section>
+      <h2>{title}</h2>
+      {membership ? (
+        <p>
+          Outstanding is one estimated renewal at current dues prices. Payment
+          date filters select members with a dated payment and scope dues totals
+          to that range.
+        </p>
+      ) : kind === "registrations" ? (
+        <p>
+          Registration records include completed forms, unfinished checkouts and
+          recorded bank transfers awaiting approval.
+        </p>
+      ) : (
+        <p>
+          Registration fees and dues are counted separately. Unverified attempts
+          remain pending unless the ledger records a failure.
+        </p>
+      )}
+      <form
+        className="card membership-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setApplied(draft);
+          setPage(1);
+          setResult(null);
+          setError("");
+          setRevision((value) => value + 1);
+        }}
+      >
+        <div className="membership-filter-fields">
+          {fields.map((field) => (
+            <label key={field.key}>
+              {field.label}
+              {field.options ? (
+                <select
+                  aria-label={field.label}
+                  value={draft[field.key] ?? "all"}
+                  onChange={(event) =>
+                    setDraft({ ...draft, [field.key]: event.target.value })
+                  }
+                >
+                  {field.options.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  aria-label={field.label}
+                  type={field.date ? "date" : "text"}
+                  maxLength={field.date ? undefined : 255}
+                  value={draft[field.key] ?? ""}
+                  onChange={(event) =>
+                    setDraft({ ...draft, [field.key]: event.target.value })
+                  }
+                />
+              )}
+            </label>
+          ))}
+        </div>
+        <div className="button-row">
+          <button className="primary">Apply filters</button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setDraft({ mode });
+              setApplied({ mode });
+              setPage(1);
+              setResult(null);
+              setError("");
+              setRevision((value) => value + 1);
+            }}
+          >
+            Clear filters
+          </button>
+          {result && !error && (
+            <a
+              className="secondary"
+              href={"/api/admin/reports?" + params + "&format=csv"}
+            >
+              Export all matching CSV
+            </a>
+          )}
+        </div>
+      </form>
+      {membership && (
+        <div className="button-row">
+          <DuesReminderButton
+            target={{ filters: applied }}
+            disabled={!result || !!error || applied.mode !== mode}
+            onQueued={() => {
+              setHistory(true);
+              setDeliveryRevision((value) => value + 1);
+            }}
+          />
+          <button
+            className="secondary"
+            aria-expanded={history}
+            onClick={() => setHistory(!history)}
+          >
+            {history ? "Hide reminder history" : "Show reminder history"}
+          </button>
+        </div>
+      )}
+      {history && <DuesReminderHistory revision={deliveryRevision} />}
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !result ? (
+        <p role="status">Loading {title.toLowerCase()}…</p>
+      ) : (
+        <>
+          <dl className="record-fields report-summary">
+            {labels[kind].map(([key, label]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  {key.endsWith("Kobo")
+                    ? naira(Number(result.summary?.[key] || 0) / 100)
+                    : key === "estimatedOutstanding"
+                      ? naira(Number(result.summary?.[key] || 0))
+                      : Number(result.summary?.[key] || 0).toLocaleString(
+                          "en-NG",
+                        )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="toolbar membership-paging">
+            <p role="status">
+              {result.total} matching records · Page {result.page} of{" "}
+              {Math.max(1, Math.ceil(result.total / result.size))}
+            </p>
+            <label>
+              Per page
+              <select
+                value={size}
+                onChange={(event) => {
+                  setSize(Number(event.target.value));
+                  setPage(1);
+                  setResult(null);
+                }}
+              >
+                {[10, 25, 50, 100].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </label>
+            <div className="button-row">
+              <button
+                className="secondary"
+                disabled={page <= 1}
+                onClick={() => {
+                  setPage(page - 1);
+                  setResult(null);
+                }}
+              >
+                Previous
+              </button>
+              <button
+                className="secondary"
+                disabled={page * size >= result.total}
+                onClick={() => {
+                  setPage(page + 1);
+                  setResult(null);
+                }}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+          {!result.rows.length ? (
+            <p>No matching records.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="membership-table">
+                <thead>
+                  <tr>
+                    {headers.map((label) => (
+                      <th key={label} scope="col">
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.rows.map((row) => (
+                    <tr key={row.rowKey}>
+                      {membership ? (
+                        <>
+                          <td data-label="Member">
+                            <strong>{row.name}</strong>
+                            <br />
+                            {row.email}
+                            <br />
+                            {row.phone}
+                          </td>
+                          <td data-label="Status / plan">
+                            {statusLabels[String(row.status)]}
+                            <br />
+                            {duesPlanLabel(String(row.preferredPlan))}
+                          </td>
+                          <td data-label="Expiry">{row.paidUntil || "—"}</td>
+                          <td data-label="Confirmed dues">
+                            {naira(Number(row.paidKobo) / 100)}
+                            {row.lastPaid && (
+                              <>
+                                <br />
+                                <small>
+                                  Last paid {String(row.lastPaid).slice(0, 10)}
+                                </small>
+                              </>
+                            )}
+                          </td>
+                          <td data-label="Estimated outstanding">
+                            {naira(Number(row.outstanding))}
+                          </td>
+                          <td data-label="Renewals">
+                            {row.renewals} confirmed
+                            <br />
+                            {row.pending} pending
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td data-label="Record">
+                            <strong>{row.name}</strong>
+                            <br />
+                            {row.email}
+                            <br />
+                            {row.phone}
+                            {row.number && (
+                              <>
+                                <br />
+                                {row.number}
+                              </>
+                            )}
+                            {kind === "registrations" && (
+                              <>
+                                <br />
+                                {row.completed ? "Completed" : "Incomplete"}
+                              </>
+                            )}
+                          </td>
+                          <td data-label="Payment">
+                            {row.category === "dues"
+                              ? "Membership dues"
+                              : "Registration"}
+                            <br />
+                            {row.method === "manual"
+                              ? "Bank transfer / manual"
+                              : "Online / Paystack"}
+                            <br />
+                            <span className="pill">
+                              {statusLabels[String(row.status)] || row.status}
+                            </span>
+                          </td>
+                          <td data-label="Reference">{row.reference}</td>
+                          <td data-label="Dates">
+                            Record {String(row.sortAt).slice(0, 10)}
+                            <br />
+                            {row.paidAt
+                              ? "Paid " + String(row.paidAt).slice(0, 10)
+                              : row.reportedDate
+                                ? "Reported " + row.reportedDate
+                                : "No recorded payment date"}
+                          </td>
+                          <td data-label="Amount">
+                            {naira(Number(row.amountKobo) / 100)}
+                          </td>
+                          <td data-label="Approval">
+                            {row.approvedBy ? (
+                              <>
+                                {row.approvedBy}
+                                <br />
+                                {String(row.approvedAt || "").slice(0, 10)}
+                              </>
+                            ) : row.submittedBy ? (
+                              <>Recorded by {row.submittedBy}</>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </>
+                      )}
+                      <td data-label="Action">{action(row)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -46,7 +46,7 @@ type DuesHistoryRow = {
   approvedBy: string | null;
 };
 
-function paging(params: URLSearchParams) {
+export function paging(params: URLSearchParams) {
   const page = Number(params.get("page") ?? 1);
   const size = Number(params.get("size") ?? 25);
   if (
@@ -59,20 +59,24 @@ function paging(params: URLSearchParams) {
   return { page, size, offset: (page - 1) * size };
 }
 
-function option(params: URLSearchParams, name: string, choices: string[]) {
+export function option(
+  params: URLSearchParams,
+  name: string,
+  choices: string[],
+) {
   const value = params.get(name) ?? "all";
   if (!choices.includes(value))
     throw new HttpError("Invalid " + name + " filter");
   return value;
 }
 
-function textParam(params: URLSearchParams, name: string) {
+export function textParam(params: URLSearchParams, name: string) {
   const value = (params.get(name) || "").trim();
   if (value.length > 255) throw new HttpError("Search exceeds 255 characters");
   return value;
 }
 
-function dateParam(params: URLSearchParams, name: string) {
+export function dateParam(params: URLSearchParams, name: string) {
   const value = params.get(name) || "";
   if (!value) return "";
   const parsed = new Date(value + "T00:00:00Z");
@@ -81,16 +85,15 @@ function dateParam(params: URLSearchParams, name: string) {
     Number.isNaN(parsed.getTime()) ||
     parsed.toISOString().slice(0, 10) !== value
   )
-    throw new HttpError("Enter a valid expiry date");
+    throw new HttpError("Enter a valid date");
   return value;
 }
 
-function contains(value: string) {
+export function contains(value: string) {
   return "%" + value.toLowerCase().replace(/[!%_]/g, "!$&") + "%";
 }
 
-export async function listMembers(params: URLSearchParams) {
-  const { page, size, offset } = paging(params);
+export async function memberScope(params: URLSearchParams) {
   const cohort = option(params, "cohort", [
     "all",
     "up-to-date",
@@ -116,7 +119,9 @@ export async function listMembers(params: URLSearchParams) {
     throw new HttpError("Expiry start date must be on or before the end date");
 
   const [mode, config] = await Promise.all([
-    setting("paystack_mode", "test"),
+    params.has("mode")
+      ? option(params, "mode", ["test", "live"])
+      : setting("paystack_mode", "test"),
     duesConfig(),
   ]);
   const date = today();
@@ -173,7 +178,21 @@ export async function listMembers(params: URLSearchParams) {
     add("status='active'");
     add("paidUntil<=?", until);
   }
-  const where = filters.length ? " WHERE " + filters.join(" AND ") : "";
+  return {
+    classified,
+    common,
+    date,
+    until,
+    mode,
+    where: filters.length ? " WHERE " + filters.join(" AND ") : "",
+    values,
+  };
+}
+
+export async function listMembers(params: URLSearchParams) {
+  const { page, size, offset } = paging(params);
+  const { classified, common, date, until, mode, where, values } =
+    await memberScope(params);
   return transaction(async (db) => {
     const total = await db
       .prepare(

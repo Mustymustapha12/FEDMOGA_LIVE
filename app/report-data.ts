@@ -82,25 +82,23 @@ export function filteredRows(rows: ReportRow[], f: ReportFilters) {
       return f.direction === "desc" ? -compare : compare;
     });
 }
-export function csvText(rows: unknown[][]) {
-  return (
-    "\uFEFF" +
-    rows
-      .map((row) =>
-        row
-          .map(
-            (v) =>
-              '"' +
-              String(v ?? "")
-                .replace(/^[\s]*[=+@-]/, "'$&")
-                .replaceAll('"', '""') +
-              '"',
-          )
-          .join(","),
-      )
-      .join("\r\n")
-  );
+export function csvLine(row: unknown[]) {
+  return row
+    .map(
+      (value) =>
+        '"' +
+        String(value ?? "")
+          .replace(/^(?:[\s]*[=+@-]|[\t\r\n])/, "'$&")
+          .replaceAll('"', '""') +
+        '"',
+    )
+    .join(",");
 }
+
+export function csvText(rows: unknown[][]) {
+  return "\uFEFF" + rows.map(csvLine).join("\r\n");
+}
+
 export function downloadReport(filename: string, rows: unknown[][]) {
   const url = URL.createObjectURL(
     new Blob([csvText(rows)], { type: "text/csv;charset=utf-8" }),
