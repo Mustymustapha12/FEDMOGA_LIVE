@@ -4,6 +4,7 @@ import {
   approveManualPayments,
   parseManualCsv,
   recordBankSubmission,
+  reviewBankSubmission,
   reviewManualEntries,
 } from "../../../../../server/manual-payments";
 export async function POST(req: Request) {
@@ -29,9 +30,28 @@ export async function POST(req: Request) {
         { status: 201 },
       );
     }
+    if (input.action === "reject-bank") {
+      if (input.confirmed !== true)
+        throw new HttpError("Confirm the rejection");
+      return Response.json(
+        await reviewBankSubmission(input.id, admin.email, input.mode, "reject"),
+      );
+    }
     if (input.confirmed !== true)
       throw new HttpError(
         "Confirm that you checked the payment against the bank or Paystack records",
+      );
+    if (input.action === "approve-bank")
+      return Response.json(
+        await reviewBankSubmission(
+          input.id,
+          admin.email,
+          input.mode,
+          "approve",
+        ),
+        {
+          headers: { "Cache-Control": "no-store" },
+        },
       );
     let entries: unknown[];
     if (input.action === "bulk") {

@@ -445,18 +445,42 @@ test(
       (await call("/api/member/state", undefined, switchedCookie)).status,
       200,
     );
+    await db
+      .prepare("UPDATE member_sessions SET expires_at=? WHERE token_hash=?")
+      .bind("2000-01-01T00:00:00.000Z", digest(switchedCookie.split("=")[1]))
+      .run();
+    assert.deepEqual(
+      await (await call("/api/auth/session", undefined, switchedCookie)).json(),
+      { authenticated: false },
+    );
+    assert.equal(
+      (await call("/api/member/state", undefined, switchedCookie)).status,
+      401,
+    );
+    const replacement = await call("/api/member/login", {
+      email,
+      password: "New-member-password-123",
+    });
+    assert.equal(replacement.status, 200);
+    const replacementCookie = replacement.headers
+      .get("set-cookie")!
+      .split(";")[0];
+    assert.equal(
+      (await call("/api/member/state", undefined, replacementCookie)).status,
+      200,
+    );
     const switchToAdmin = await call(
       "/api/auth/login",
       {
         email: process.env.SUPER_ADMIN_EMAIL,
         password: process.env.SUPER_ADMIN_PASSWORD,
       },
-      switchedCookie,
+      replacementCookie,
     );
     assert.equal(switchToAdmin.status, 200);
     assert.equal((await switchToAdmin.json()).role, "SUPER_ADMIN");
     assert.equal(
-      (await call("/api/member/state", undefined, switchedCookie)).status,
+      (await call("/api/member/state", undefined, replacementCookie)).status,
       401,
     );
     for (const path of ["/", "/login"]) {

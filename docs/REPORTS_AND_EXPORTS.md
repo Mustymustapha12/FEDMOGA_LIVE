@@ -4,7 +4,7 @@ Admin and Super Admin can open Registration Reports, Membership Reports, and the
 
 ## Registration figures
 
-A registration report row represents one stored registration checkout or payment, or one bank submission awaiting approval. Completed means that the payment has a linked submitted registration. Incomplete includes paid-but-incomplete records, pending or unsuccessful attempts, and unapproved submissions. The total is a workflow record count. Multiple attempts by one person can contribute multiple rows.
+A registration report row represents one stored registration checkout or payment, or one bank submission awaiting approval or rejected. Completed means that the payment has a linked submitted registration. Incomplete includes paid-but-incomplete records, pending or unsuccessful attempts, and unapproved submissions. The total is a workflow record count. Multiple attempts by one person can contribute multiple rows.
 
 Only authoritative payment rows with `SUCCESS` count as paid. Unique stored transaction references and the one-to-one registration/payment relationship prevent repeated callbacks from multiplying the total. The manual classification comes from bank intake or stored manual approval. Historical manual approvals can include already verified external payments entered by administrators. A recorded bank submission shows the reported amount and date, and has no verified payment date. The approved bank row takes its place in matching history after approval.
 
@@ -23,3 +23,5 @@ Payment History keeps registration and membership dues amounts separate, shows t
 Reports and export queries share the same filtered SQL rows. The page size controls display only. Export reads 250 rows at a time with a stable date/key cursor under a read-only consistent snapshot. It streams UTF-8 with a BOM as an attachment. Each field is quoted and escaped, and formula-like or leading control values are prefixed with a single quote. Date, member and payment IDs, external references, approval fields and optional renewal coverage are included in their appropriate exports.
 
 The older Paid Registrations list and admin bootstrap retain their existing data paths. The reports and downloads do not depend on the bootstrap's 500-payment slice.
+
+All Registrations defaults to all payment modes and supports independent method, payment status and form-completion filters, contact search and date ranges. Pending & Incomplete defaults to all unfinished records and supports a paid-only completion filter. Table totals and full CSV downloads use the same predicates, independent of page size. Previous Payments to Approve uses a selected mode and manual method, with separate paid, awaiting and rejected status views. Rejected submissions retain rejection actor and date and are excluded from successful totals. Payment mode is included on rows and in the CSV.

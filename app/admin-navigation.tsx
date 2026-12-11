@@ -4,11 +4,9 @@ export const adminGroups = [
   {
     title: "Registrations",
     items: {
-      registrations: "Paid Registrations",
-      abandoned: "Pending Payment",
-      incomplete: "Paid — Finish Registration",
-      payments: "Payment History",
-      manual: "Approve Previous Payment",
+      registrations: "All Registrations",
+      incomplete: "Pending & Incomplete",
+      manual: "Previous Payments to Approve",
       registrationReports: "Reports & Export",
       builder: "Registration Form",
     },
@@ -26,8 +24,8 @@ export const adminGroups = [
     items: {
       settings: "Registration & Payment Settings",
       membershipSettings: "Membership Settings",
-      account: "My Account",
       users: "Admin Users",
+      account: "My Account",
     },
   },
 ];
@@ -41,6 +39,7 @@ export default function AdminNavigation({
   onSignOut: () => void;
 }) {
   const [mobile, setMobile] = useState(false);
+  const activeTab = tab === "payments" ? "registrationReports" : tab;
   return (
     <aside
       className={"sidebar grouped-sidebar" + (mobile ? " menu-open" : "")}
@@ -65,14 +64,17 @@ export default function AdminNavigation({
       </button>
       <nav className="sidebar-groups">
         {adminGroups.map((g) => (
-          <details key={g.title} open={Object.keys(g.items).includes(tab)}>
+          <details
+            key={g.title}
+            open={Object.keys(g.items).includes(activeTab)}
+          >
             <summary>{g.title}</summary>
             <div className="submenu">
               {Object.entries(g.items).map(([key, label]) => (
                 <button
                   key={key}
-                  className={tab === key ? "active" : ""}
-                  aria-current={tab === key ? "page" : undefined}
+                  className={activeTab === key ? "active" : ""}
+                  aria-current={activeTab === key ? "page" : undefined}
                   onClick={() => {
                     onSelect(key);
                     setMobile(false);

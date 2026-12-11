@@ -47,3 +47,7 @@ With the HTTP opt-in enabled, `tests/views.test.ts` exercises Admin and Super Ad
 ## Phase 9 release verification
 
 Use a newly initialized disposable database for each full integration run. Persistent synthetic users, mail settings, continuation credentials and rate counters affect repeat runs. See the [release-readiness report](PHASE_9_RELEASE_READINESS.md) for the full test, schema, benchmark and responsive results.
+
+## Phase 9 remediation
+
+The HTTP auth and V2 suites expire issued session rows in the disposable database and verify that the same credentials receive HTTP 401. Account deactivation tests separately verify revocation. Reporting tests exercise all-mode filters, paid-but-incomplete listing, approval by existing submission ID, and rejection concurrency and replay protection. The browser rehearsal intercepts Paystack API calls server-side and the hosted checkout URL in Chrome. Use only a loopback app, synthetic inputs, test-mode provider configuration and the isolated TLS mail sink.

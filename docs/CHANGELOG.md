@@ -46,3 +46,7 @@
 ## Phase 9 release QA
 
 Updated Next.js to 16.5.1 and Nodemailer to 10.1.4 in response to package advisories. Recorded regression, migration, backup and responsive checks in the [release-readiness report](PHASE_9_RELEASE_READINESS.md). The [production checklist](PRODUCTION_RELEASE_CHECKLIST.md) is pending operational approval and release gates.
+
+## Phase 9 remediation
+
+Aligned the administrative sidebar, added the filtered All Registrations and Pending & Incomplete workspaces, and integrated bank-transfer review and audit-backed rejection. Preserved Payment History, duplicate review, manual approval and submitted-form export. Added release verification for expired sessions and the public checkout and continuation workflow.

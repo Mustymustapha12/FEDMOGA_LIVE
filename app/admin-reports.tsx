@@ -11,6 +11,7 @@ const statusLabels: Record<string, string> = {
   SUCCESS: "Paid",
   PENDING: "Pending",
   FAILED: "Failed",
+  REJECTED: "Rejected",
   AWAITING_APPROVAL: "Awaiting bank approval",
   active: "Active",
   overdue: "Overdue",
@@ -32,6 +33,7 @@ const choices = {
     ["PENDING", "Pending"],
     ["AWAITING_APPROVAL", "Awaiting bank approval"],
     ["FAILED", "Failed"],
+    ["REJECTED", "Rejected"],
   ],
   memberStatus: [
     ["all", "All"],
@@ -55,6 +57,7 @@ const choices = {
     ["all", "All"],
     ["completed", "Completed"],
     ["incomplete", "Incomplete"],
+    ["paid-incomplete", "Paid — Finish Registration"],
   ],
   category: [
     ["all", "All"],
@@ -172,6 +175,7 @@ function filterFields(kind: ReportKind): Field[] {
   ];
 }
 
+export type ReportRecord = Row;
 type ViewKey = { registrationId: string } | { paymentId: string };
 export default function AdminReports({
   kind,
@@ -179,15 +183,27 @@ export default function AdminReports({
   onRegistration,
   onMember,
   onDelete,
+  workspace,
+  onManual,
+  onBankRecord,
 }: {
   kind: ReportKind;
   mode: string;
   onRegistration: (key: ViewKey) => void;
   onMember: (id: string) => void;
   onDelete?: (id: string) => Promise<boolean>;
+  workspace?: "all" | "incomplete" | "bank";
+  onManual?: () => void;
+  onBankRecord?: (record: Row) => void;
 }) {
-  const [draft, setDraft] = useState<Record<string, string>>({ mode });
-  const [applied, setApplied] = useState<Record<string, string>>({ mode });
+  const initial: Record<string, string> =
+    workspace === "bank"
+      ? { mode, method: "manual", status: "AWAITING_APPROVAL" }
+      : workspace === "incomplete"
+        ? { mode: "all", completion: "incomplete" }
+        : { mode: workspace === "all" ? "all" : mode };
+  const [draft, setDraft] = useState(initial);
+  const [applied, setApplied] = useState(initial);
   const [page, setPage] = useState(1),
     [size, setSize] = useState(25),
     [revision, setRevision] = useState(0);
@@ -216,9 +232,35 @@ export default function AdminReports({
       });
     return () => controller.abort();
   }, [params, page, size, revision]);
-  const fields = filterFields(kind);
+  const fields = filterFields(kind)
+    .filter(
+      ({ key }) =>
+        workspace !== "bank" || !["mode", "method", "completion"].includes(key),
+    )
+    .map((field) => {
+      if (field.key === "mode" && kind !== "members")
+        return {
+          ...field,
+          options: [["all", "All modes"], ...choices.mode] as const,
+        };
+      if (field.key === "completion" && workspace === "incomplete")
+        return {
+          ...field,
+          options: choices.completion.filter(
+            ([key]) => key === "incomplete" || key === "paid-incomplete",
+          ),
+        };
+      return field;
+    });
   const membership = kind === "members";
-  const title = reports[kind];
+  const title =
+    workspace === "all"
+      ? "All Registrations"
+      : workspace === "incomplete"
+        ? "Pending & Incomplete"
+        : workspace === "bank"
+          ? "Transfer submissions and approval history"
+          : reports[kind];
   function action(row: Row) {
     if (membership && row.id)
       return (
@@ -266,6 +308,18 @@ export default function AdminReports({
             )}
         </>
       );
+    if (row.rowKey.startsWith("intake:") && onBankRecord)
+      return (
+        <button className="secondary" onClick={() => onBankRecord(row)}>
+          View transfer
+        </button>
+      );
+    if (row.status === "AWAITING_APPROVAL" && onManual)
+      return (
+        <button className="secondary" onClick={onManual}>
+          Review bank transfers
+        </button>
+      );
     return null;
   }
   const headers = membership
@@ -290,6 +344,13 @@ export default function AdminReports({
   return (
     <section>
       <h2>{title}</h2>
+      {workspace === "incomplete" && (
+        <p>
+          Open a paid entry to share its private registration link. For an
+          unpaid checkout, open the existing entry to send a payment reminder.
+          The reminder checks payment first.
+        </p>
+      )}
       {membership ? (
         <p>
           Outstanding is one estimated renewal at current dues prices. Payment
@@ -356,8 +417,8 @@ export default function AdminReports({
             type="button"
             className="secondary"
             onClick={() => {
-              setDraft({ mode });
-              setApplied({ mode });
+              setDraft(initial);
+              setApplied(initial);
               setPage(1);
               setResult(null);
               setError("");
@@ -402,22 +463,24 @@ export default function AdminReports({
         <p role="status">Loading {title.toLowerCase()}…</p>
       ) : (
         <>
-          <dl className="record-fields report-summary">
-            {labels[kind].map(([key, label]) => (
-              <div key={key}>
-                <dt>{label}</dt>
-                <dd>
-                  {key.endsWith("Kobo")
-                    ? naira(Number(result.summary?.[key] || 0) / 100)
-                    : key === "estimatedOutstanding"
-                      ? naira(Number(result.summary?.[key] || 0))
-                      : Number(result.summary?.[key] || 0).toLocaleString(
-                          "en-NG",
-                        )}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          {!workspace && (
+            <dl className="record-fields report-summary">
+              {labels[kind].map(([key, label]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {key.endsWith("Kobo")
+                      ? naira(Number(result.summary?.[key] || 0) / 100)
+                      : key === "estimatedOutstanding"
+                        ? naira(Number(result.summary?.[key] || 0))
+                        : Number(result.summary?.[key] || 0).toLocaleString(
+                            "en-NG",
+                          )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <div className="toolbar membership-paging">
             <p role="status">
               {result.total} matching records · Page {result.page} of{" "}
@@ -530,7 +593,11 @@ export default function AdminReports({
                             {kind === "registrations" && (
                               <>
                                 <br />
-                                {row.completed ? "Completed" : "Incomplete"}
+                                {row.completed
+                                  ? "Completed"
+                                  : row.status === "SUCCESS"
+                                    ? "Paid — Finish Registration"
+                                    : "Incomplete"}
                               </>
                             )}
                           </td>
@@ -542,6 +609,10 @@ export default function AdminReports({
                             {row.method === "manual"
                               ? "Bank transfer / manual"
                               : "Online / Paystack"}
+                            <br />
+                            <small>
+                              {row.paymentMode === "test" ? "Test" : "Live"}
+                            </small>
                             <br />
                             <span className="pill">
                               {statusLabels[String(row.status)] || row.status}
@@ -566,6 +637,12 @@ export default function AdminReports({
                                 {row.approvedBy}
                                 <br />
                                 {String(row.approvedAt || "").slice(0, 10)}
+                              </>
+                            ) : row.rejectedBy ? (
+                              <>
+                                Rejected by {row.rejectedBy}
+                                <br />
+                                {String(row.rejectedAt || "").slice(0, 10)}
                               </>
                             ) : row.submittedBy ? (
                               <>Recorded by {row.submittedBy}</>

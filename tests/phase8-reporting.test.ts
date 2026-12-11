@@ -258,9 +258,11 @@ test(
     assert.equal(
       (
         await call(manual, root.cookie, {
-          action: "single",
+          action: "approve-bank",
           mode: "test",
-          entry: bank,
+          id: (
+            await json(registration + "&status=AWAITING_APPROVAL", root.cookie)
+          ).rows[0].rowKey.slice("intake:".length),
           confirmed: true,
         })
       ).status,
@@ -283,6 +285,78 @@ test(
     );
     assert.equal((await json(registration, root.cookie)).total, 509);
 
+    const rejectedBank = {
+      ...bank,
+      name: "Remediation Bank Rejection",
+      externalReference: bank.externalReference + "-REJECT",
+    };
+    const submission = await call(manual, operator.cookie, {
+      action: "submit-bank",
+      mode: "test",
+      entry: rejectedBank,
+    });
+    assert.equal(submission.status, 201);
+    const rejected = await submission.json();
+    const decision = { id: rejected.id, mode: "test", confirmed: true };
+    assert.equal(
+      (await call(manual, "", { ...decision, action: "reject-bank" })).status,
+      401,
+    );
+    assert.equal(
+      (
+        await call(manual, operator.cookie, {
+          ...decision,
+          action: "reject-bank",
+          confirmed: false,
+        })
+      ).status,
+      400,
+    );
+    const competing = await Promise.all(
+      [operator.cookie, root.cookie].map((cookie) =>
+        call(manual, cookie, { ...decision, action: "reject-bank" }),
+      ),
+    );
+    assert.deepEqual(
+      competing.map((response) => response.status).sort(),
+      [200, 409],
+    );
+    assert.equal(
+      (await call(manual, root.cookie, { ...decision, action: "approve-bank" }))
+        .status,
+      409,
+    );
+    assert.equal(
+      (
+        await call(manual, root.cookie, {
+          action: "single",
+          mode: "test",
+          confirmed: true,
+          entry: rejectedBank,
+        })
+      ).status,
+      409,
+    );
+    const rejectedReport =
+      report +
+      "kind=registrations&mode=all&method=manual&status=REJECTED&name=Remediation%20Bank%20Rejection";
+    const rejectedPage = await json(rejectedReport, root.cookie);
+    assert.equal(rejectedPage.total, 1);
+    assert.ok(rejectedPage.rows[0].rejectedBy);
+    assert.equal(rejectedPage.rows[0].approvedBy, null);
+    assert.equal(Number(rejectedPage.summary.registrationPaidKobo), 0);
+    const incomplete = await json(
+      registration.replace("mode=test", "mode=all") +
+        "&completion=paid-incomplete",
+      root.cookie,
+    );
+    assert.ok(incomplete.total > 0);
+    assert.ok(
+      incomplete.rows.every(
+        (row: { status: string; completed: number }) =>
+          row.status === "SUCCESS" && !row.completed,
+      ),
+    );
     async function member(
       label: string,
       plan: string,

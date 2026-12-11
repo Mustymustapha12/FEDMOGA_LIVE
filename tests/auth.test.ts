@@ -1,7 +1,12 @@
 import { defaultSections } from "../server/form";
-import { test } from "node:test";
+import { database, getPool } from "../server/database";
+import { digest } from "../server/security";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 const base = process.env.FEDMOGA_APP_TEST_URL;
+after(async () => {
+  if (base) await getPool().end();
+});
 test(
   "HTTP: password login, origin enforcement, Super Admin-only writes and session revocation",
   { skip: !base },
@@ -71,6 +76,20 @@ test(
       await call("/api/admin/state", undefined, root)
     ).json();
     assert.equal(state.admin.role, "SUPER_ADMIN");
+    const expired = await login(rootEmail, rootPassword);
+    await database()
+      .prepare("UPDATE sessions SET expires_at=? WHERE token_hash=?")
+      .bind("2000-01-01T00:00:00.000Z", digest(expired.split("=")[1]))
+      .run();
+    assert.deepEqual(
+      await (await call("/api/auth/session", undefined, expired)).json(),
+      { authenticated: false },
+    );
+    assert.equal(
+      (await call("/api/admin/state", undefined, expired)).status,
+      401,
+    );
+    assert.equal((await call("/api/admin/state", undefined, root)).status, 200);
     assert.equal("password_hash" in state.admin, false);
     const demote = await fetch(base + "/api/admin/users", {
       method: "PATCH",

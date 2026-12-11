@@ -588,10 +588,22 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                     Already paid? Verify and continue registration
                   </summary>
                   <form onSubmit={recover}>
-                    <label>Payment email</label>
-                    <input name="email" type="email" required />
-                    <label>Paystack reference</label>
-                    <input name="reference" required placeholder="FEDMOGA-…" />
+                    <label htmlFor="recover-email">Payment email</label>
+                    <input
+                      id="recover-email"
+                      name="email"
+                      type="email"
+                      required
+                    />
+                    <label htmlFor="recover-reference">
+                      Paystack reference
+                    </label>
+                    <input
+                      id="recover-reference"
+                      name="reference"
+                      required
+                      placeholder="FEDMOGA-…"
+                    />
                     <button className="secondary" disabled={busy}>
                       {busy ? "Verifying…" : "Verify payment and register"}
                     </button>
@@ -606,7 +618,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                 1 Payment → <b>2 Registration</b> → 3 Complete
               </div>
               <h1>Complete your registration</h1>
-              <p className="success">Verified payment: {paymentId}</p>
+              <p className="success">Payment verified</p>
               <p id="payment-identity-note">
                 Your name, email and phone are taken from your verified payment
                 and cannot be edited here.
@@ -734,9 +746,34 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         <AdminDashboard />
                       </>
                     )}
-                    {["reports", "registrationReports", "payments"].includes(
-                      tab,
-                    ) && (
+                    {(tab === "registrationReports" || tab === "payments") && (
+                      <div
+                        className="button-row"
+                        aria-label="Registration reports"
+                      >
+                        <button
+                          className="secondary"
+                          aria-pressed={tab === "registrationReports"}
+                          onClick={() => setTab("registrationReports")}
+                        >
+                          Registration reports
+                        </button>
+                        <button
+                          className="secondary"
+                          aria-pressed={tab === "payments"}
+                          onClick={() => setTab("payments")}
+                        >
+                          Payment history
+                        </button>
+                      </div>
+                    )}
+                    {[
+                      "reports",
+                      "registrationReports",
+                      "payments",
+                      "registrations",
+                      "incomplete",
+                    ].includes(tab) && (
                       <AdminReports
                         key={tab}
                         kind={
@@ -747,6 +784,14 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                               : "registrations"
                         }
                         mode={state.paystackMode}
+                        workspace={
+                          tab === "registrations"
+                            ? "all"
+                            : tab === "incomplete"
+                              ? "incomplete"
+                              : undefined
+                        }
+                        onManual={() => setTab("manual")}
                         onRegistration={setRecordKey}
                         onMember={setReportMember}
                         onDelete={
@@ -796,38 +841,35 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         onNotice={setNotice}
                       />
                     )}
+                    {tab === "registrationReports" && (
+                      <details className="card">
+                        <summary>Submitted form reports and export</summary>
+                        <MemberReport
+                          rows={state.registrations}
+                          title="Submitted registration forms"
+                          onView={(r) => setRecordKey({ registrationId: r.id })}
+                        />
+                      </details>
+                    )}
                     {tab === "registrations" && (
                       <>
-                        <div className="toolbar">
-                          <h2>Registrations</h2>
-                          <div className="button-row">
-                            <span className="pill">
-                              {state.registrations.length} records
-                            </span>
-                            <button
-                              className="secondary"
-                              aria-expanded={duplicateReviewOpen}
-                              onClick={() =>
-                                setDuplicateReviewOpen((open) => !open)
-                              }
-                            >
-                              {duplicateReviewOpen
-                                ? "Close duplicate review"
-                                : "Review possible duplicates"}
-                            </button>
-                          </div>
-                        </div>
+                        <button
+                          className="secondary"
+                          aria-expanded={duplicateReviewOpen}
+                          onClick={() =>
+                            setDuplicateReviewOpen((open) => !open)
+                          }
+                        >
+                          {duplicateReviewOpen
+                            ? "Close duplicate review"
+                            : "Review possible duplicates"}
+                        </button>
                         {duplicateReviewOpen && (
                           <DuplicateReviewPanel
                             initialMode={state.paystackMode}
                             onView={setRecordKey}
                           />
                         )}
-                        <MemberReport
-                          rows={state.registrations}
-                          title="Registrations report"
-                          onView={(r) => setRecordKey({ registrationId: r.id })}
-                        />
                       </>
                     )}
                     {recordKey && (
@@ -854,87 +896,6 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         }
                       />
                     )}
-                    {tab === "incomplete" && (
-                      <>
-                        <h2>Paid · registration incomplete</h2>
-                        <div className="table-wrap">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Name</th>
-                                <th>Email</th>
-                                <th>Reference</th>
-                                <th>Amount</th>
-                                <th>Action</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {state.payments
-                                .filter(
-                                  (p) => p.status === "SUCCESS" && !p.completed,
-                                )
-                                .map((p) => (
-                                  <tr key={p.id}>
-                                    <td>{p.name}</td>
-                                    <td>{p.email}</td>
-                                    <td>{p.reference}</td>
-                                    <td>{money(p.amount)}</td>
-                                    <td>
-                                      <button
-                                        className="secondary"
-                                        onClick={() =>
-                                          setRecordKey({ paymentId: p.id })
-                                        }
-                                      >
-                                        View entry
-                                      </button>
-                                      <button
-                                        className="secondary"
-                                        onClick={async () => {
-                                          try {
-                                            await api(
-                                              "/api/admin/payments/resend",
-                                              { id: p.id },
-                                            );
-                                            setNotice(
-                                              "Registration link emailed",
-                                            );
-                                          } catch (e) {
-                                            setNotice(String(e));
-                                          }
-                                        }}
-                                      >
-                                        Email registration link
-                                      </button>
-                                      <button
-                                        className="secondary"
-                                        onClick={async () => {
-                                          try {
-                                            const result = await api(
-                                              "/api/admin/payments/link",
-                                              { id: p.id },
-                                            );
-                                            await navigator.clipboard.writeText(
-                                              result.registrationUrl,
-                                            );
-                                            setNotice(
-                                              "Registration link copied",
-                                            );
-                                          } catch (error) {
-                                            setNotice(String(error));
-                                          }
-                                        }}
-                                      >
-                                        Copy registration link
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </>
-                    )}
                     {(tab === "memberships" || tab === "duesRenewals") && (
                       <MemberManagement
                         key={tab + memberCohort}
@@ -949,21 +910,13 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         openSettings={() => setTab("membershipSettings")}
                       />
                     )}
-                    {tab === "abandoned" && (
-                      <MembershipAdmin
-                        key={tab}
-                        form={form}
-                        superAdmin={state.admin.role === "SUPER_ADMIN"}
-                        section="pending"
-                        onNotice={setNotice}
-                      />
-                    )}
                     {tab === "manual" && (
                       <ManualPayments
                         superAdmin={state.admin.role === "SUPER_ADMIN"}
                         defaultMode={state.paystackMode}
                         onNotice={setNotice}
                         onRefresh={refresh}
+                        onRegistration={setRecordKey}
                       />
                     )}
                     {tab === "settings" && (

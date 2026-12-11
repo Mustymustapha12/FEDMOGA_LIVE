@@ -12,3 +12,17 @@ This is an operator runbook for an approved release. Use [the QA findings](PHASE
 8. To roll back, pause writes, jobs and staff access to the new workflows, then promote the previous artifact with its previous configuration. Keep the two additive tables and their data during application rollback. Phase 9 did not validate a rollback that drops them. Before re-enabling old workers, reconcile any pending or uncertain tracked reminders so an old worker cannot bypass the newer eligibility and retry rules. Restore the pre-release database into an isolated recovery target only if needed, verify its integrity, and reconcile any writes or provider events after the snapshot before authorizing a cutover. Escalate if recovering financial activity requires a forward fix.
 
 See [backup and recovery](BACKUP_AND_RECOVERY.md) and [the additive table plan](PHASE_8_DATA_PLAN.md).
+
+## Operator evidence required before approval
+
+Send revision identifiers, metadata, timestamps, owners and redacted evidence through the change record. Supply credentials and keys only through the hosting secret manager.
+
+| Owner | Evidence required |
+| --- | --- |
+| Hosting administrator | Show the hosting deployment record or artifact digest tied to the actual Git SHA, application runtime, existing HTTPS origin and rollback artifact. Confirm which branch and triggers control automatic deployments. |
+| Database administrator | Provide schema-only table, index and foreign-key definitions and the application user's effective schema-local CREATE, REFERENCES and CRUD grants. Record detected drift and approval for any correction. |
+| Backup owner | Name the responsible operator and storage location, document retention, encryption, recovery objectives, last successful backup, and a checksum and integrity report from a restore rehearsal into a restricted recovery target. Confirm who can authorize restore or cutover. |
+| Secrets and SMTP owner | Confirm runtime database, bootstrap and general encryption configuration, independent SMTP key with recovery copy, exact allowed SMTP hostname and port, sender verification and required network egress. Provide key version identifiers and masked key presence only. |
+| Scheduler owner | Identify the single active scheduler, its cadence, target origin, job-secret custody, pause and resume procedure, last successful run and alert destination. Document how outstanding and uncertain jobs will be reconciled on rollback. |
+| Paystack live account owner | Confirm the existing live HTTPS webhook destination, signature/key configuration, current mode and credentials availability through approved settings. Coordinate callback retry and payment reconciliation during the release window. |
+| Monitoring owner | Confirm access to error and latency dashboards, queue backlog monitoring, alert recipients, escalation coverage, release observation period and rollback thresholds. |

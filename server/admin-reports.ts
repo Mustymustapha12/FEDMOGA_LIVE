@@ -151,7 +151,7 @@ async function definition(
     };
   }
   const mode = params.has("mode")
-    ? option(params, "mode", ["test", "live"])
+    ? option(params, "mode", ["all", "test", "live"])
     : await setting("paystack_mode", "test");
   const status = option(params, "status", [
     "all",
@@ -159,12 +159,14 @@ async function definition(
     "PENDING",
     "FAILED",
     "AWAITING_APPROVAL",
+    "REJECTED",
   ]);
   const method = option(params, "method", ["all", "online", "manual"]);
   const completed = option(params, "completion", [
     "all",
     "completed",
     "incomplete",
+    "paid-incomplete",
   ]);
   const category =
     kind === "payments"
@@ -175,6 +177,9 @@ async function definition(
   if (method !== "all") filters.add("method=?", method);
   if (completed !== "all")
     filters.add("completed=?", completed === "completed" ? 1 : 0);
+  if (completed === "paid-incomplete") filters.add("status='SUCCESS'");
+  const modeFilter = (column: string) =>
+    mode === "all" ? "" : ` AND ${column}=?`;
   if (category !== "all") filters.add("category=?", category);
   for (const field of ["name", "email", "phone"]) {
     const value = textParam(params, field);
@@ -198,9 +203,9 @@ async function definition(
     SELECT CONCAT('dues:',d.id),d.created_at,'dues',d.id,r.id,r.number,m.id,m.name,m.email,m.phone,r.created_at,1,
       CASE WHEN d.source='Manual' THEN 'manual' ELSE 'online' END,
       d.status,d.amount_kobo,COALESCE(d.external_reference,d.reference),d.paid_at,d.approved_by,
-      IF(d.source='Manual' AND d.status='SUCCESS',d.created_at,NULL),NULL,NULL,d.plan,d.period_start,d.period_end
+      IF(d.source='Manual' AND d.status='SUCCESS',d.created_at,NULL),NULL,NULL,d.plan,d.period_start,d.period_end,d.mode,NULL,NULL
     FROM dues_payments d JOIN members m ON m.id=d.member_id JOIN registrations r ON r.id=m.registration_id
-    WHERE d.mode=? AND m.mode=?`
+    WHERE 1=1${modeFilter("d.mode")}${modeFilter("m.mode")}`
       : "";
   return {
     cte: `WITH ledger AS (
@@ -209,17 +214,22 @@ async function definition(
         p.full_name AS name,p.email,p.phone,r.created_at AS registeredAt,IF(r.id IS NULL,0,1) AS completed,
         IF(a.payment_id IS NULL,'online','manual') AS method,p.status,p.amount_kobo AS amountKobo,
         COALESCE(a.external_reference,p.reference) AS reference,p.paid_at AS paidAt,a.approved_by AS approvedBy,
-        a.approved_at AS approvedAt,NULL AS reportedDate,NULL AS submittedBy,NULL AS plan,NULL AS periodStart,NULL AS periodEnd
+        a.approved_at AS approvedAt,NULL AS reportedDate,NULL AS submittedBy,NULL AS plan,NULL AS periodStart,NULL AS periodEnd,p.mode AS paymentMode,NULL AS rejectedBy,NULL AS rejectedAt
       FROM payments p LEFT JOIN registrations r ON r.payment_id=p.id
       LEFT JOIN members m ON m.registration_id=r.id LEFT JOIN manual_payments a ON a.payment_id=p.id
-      WHERE p.mode=?
+      WHERE 1=1${modeFilter("p.mode")}
       UNION ALL
       SELECT CONCAT('intake:',s.id),s.created_at,'registration',NULL,NULL,NULL,NULL,s.name,s.email,s.phone,NULL,0,
-        'manual','AWAITING_APPROVAL',s.amount_kobo,s.external_reference,NULL,NULL,NULL,s.reported_date,s.submitted_by,NULL,NULL,NULL
-      FROM bank_transfer_submissions s WHERE s.mode=? AND s.approved_payment_id IS NULL
+        'manual',IF(j.id IS NULL,'AWAITING_APPROVAL','REJECTED'),s.amount_kobo,s.external_reference,NULL,NULL,NULL,s.reported_date,s.submitted_by,NULL,NULL,NULL,s.mode,j.actor,j.created_at
+      FROM bank_transfer_submissions s
+      LEFT JOIN audit_logs j ON j.target=s.id AND j.action='manual_payment.rejected'
+      WHERE s.approved_payment_id IS NULL${modeFilter("s.mode")}
       ${dues}
     ), report_rows AS (SELECT * FROM ledger${filters.sql})`,
-    values: [mode, mode, ...(dues ? [mode, mode] : []), ...filters.values],
+    values: [
+      ...(mode === "all" ? [] : dues ? [mode, mode, mode, mode] : [mode, mode]),
+      ...filters.values,
+    ],
     summary: `COUNT(*) AS total,
       COUNT(CASE WHEN registrationId IS NOT NULL AND category='registration' THEN 1 END) AS completed,
       COUNT(CASE WHEN completed=0 THEN 1 END) AS incomplete,
@@ -255,6 +265,9 @@ async function definition(
       "plan",
       "periodStart",
       "periodEnd",
+      "paymentMode",
+      "rejectedBy",
+      "rejectedAt",
     ],
     headings: [
       "Registration ID",
@@ -279,6 +292,9 @@ async function definition(
       "Dues plan",
       "Coverage start",
       "Coverage end",
+      "Payment mode",
+      "Rejected by",
+      "Rejected on",
     ],
     kobo: ["amountKobo"],
   };
