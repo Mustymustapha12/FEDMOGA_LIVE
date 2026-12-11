@@ -1,6 +1,6 @@
 # System architecture
 
-`package.json` pins Next.js 16.3.8, React 19.2.6 and mysql2 3.24.5, and declares Node.js >=22.13. TypeScript 5.9 and Nodemailer 10 are declared dependencies. Browser components under `app/` call App Router handlers. MySQL is accessed from server modules using pooled prepared statements and explicit transactions. There is no ORM or separate API service in this checkout.
+`package.json` pins Next.js 16.5.1, React 19.2.6 and mysql2 3.24.5, and declares Node.js >=22.13. TypeScript 5.9 and Nodemailer 10 are declared dependencies. Browser components under `app/` call App Router handlers. MySQL is accessed from server modules using pooled prepared statements and explicit transactions. There is no ORM or separate API service in this checkout.
 
 | Entry point | Implementation |
 | --- | --- |

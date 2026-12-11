@@ -42,3 +42,7 @@
 - `e211d81` — Brand all emails, lock payment identity and add sidebar dashboards and filtered reports.
 - `022b25a` — Add FEDMOGA V2 member accounts, calendar dues and renewal administration.
 - `6dade67` — Initialize FEDMOGA V2 repository.
+
+## Phase 9 release QA
+
+Updated Next.js to 16.5.1 and Nodemailer to 10.1.4 in response to package advisories. Recorded regression, migration, backup and responsive checks in the [release-readiness report](PHASE_9_RELEASE_READINESS.md). The [production checklist](PRODUCTION_RELEASE_CHECKLIST.md) is pending operational approval and release gates.

@@ -1,6 +1,6 @@
 # Technical handover
 
-The source of truth is `Mustymustapha12/FEDMOGA_LIVE`. Phase 1 audited `main` at `2b3ca6ddbabbb8b6fd4438596fa0dd8a38f7f4b5`. Phase 2 documents that application on `codex/admin-improvements`. Start with [AGENTS.md](../AGENTS.md). Recheck origin, branch and source before changing behavior.
+The source of truth is `Mustymustapha12/FEDMOGA_LIVE`. Phase 1 audited `main` at `2b3ca6ddbabbb8b6fd4438596fa0dd8a38f7f4b5`. The Phase 9 candidate and its outstanding release gates are documented on `codex/admin-improvements`. Start with [AGENTS.md](../AGENTS.md). Recheck origin, branch and source before changing behavior.
 
 | Read | Use it for |
 | --- | --- |
@@ -19,14 +19,14 @@ Registration fees and dues are separate. Dues coverage extends from the day afte
 
 ## Ordered continuation
 
-1. Review Phase 2. Establish disposable MySQL staging, verify isolation and rehearse backup and recovery with synthetic data. Run the five skipped integration suites and capture baseline UI behavior.
+1. Phases 2 and 3 documented the baseline, established disposable MySQL staging and rehearsed backup and recovery with synthetic data.
 2. Phase 4 repaired both record Views. Phase 5 added duplicate review and prevention without new constraints. The approved navigation alignment and unified registration filters and pagination are still pending.
 3. Phase 6 completed the administrator member list and renewal ledger using the existing financial and calendar rules. Phase 7 added audited soft deactivation and Super Admin SMTP configuration. Phase 8 completed registration and membership reports, financial history, full filtered CSVs, and tracked dues reminders.
 4. Run full regression and role tests, update docs and push reviewed logical commits to the development branch. Approval is required for any merge or deployment. Domain migration is out of scope.
 
 ## Unknowns to resolve
 
-Production schema drift, duplicate counts, exact bank-transfer intake before approval, deployed job configuration, active backup policy and restore time have not been verified. Confirm the mapping for an awaiting-bank-approval filter and any proposed change to owing or arrears semantics before implementation. Push only to the authorized development branch. Verify the host's deployment branch before any release activity.
+Production schema drift, duplicate counts, bank-transfer intake completeness, deployed job configuration, active backup policy and restore time have not been verified. Use the Phase 8 intake state for awaiting approval. Obtain approval for any change to owing or arrears semantics. Push only to the authorized development branch. Verify the host's deployment branch before any release activity.
 
 ## Phase 3 result
 
@@ -38,7 +38,7 @@ Read the [duplicate workflow and synthetic audit](REGISTRATION_WORKFLOW.md) befo
 
 ## Phase 6 result
 
-See the [membership workflow](MEMBERSHIP_WORKFLOW.md) for the current member and renewal screens, filter semantics, confirmed-fee totals, Lagos expiry and existing grace rules. The paginated member and renewal endpoints are read-only. Keep full reports and filtered exports for their scheduled phase.
+See the [membership workflow](MEMBERSHIP_WORKFLOW.md) for the current member and renewal screens, filter semantics, confirmed-fee totals, Lagos expiry and existing grace rules. The paginated member and renewal endpoints are read-only. The same membership scope supports the Phase 8 reports and exports.
 
 ## Phase 7 result
 
@@ -47,3 +47,5 @@ Read [account permissions](USER_ROLES_AND_PERMISSIONS.md) before changing any ac
 ## Phase 8 result
 
 See [reports and exports](REPORTS_AND_EXPORTS.md) for the authoritative row definitions and reuse the same SQL scope for report totals, pages, downloads, and reminder selections. See [email and notifications](EMAIL_AND_NOTIFICATIONS.md) for explicit preview, eligibility, same-day deduplication, and retry outcome handling. [The data plan](PHASE_8_DATA_PLAN.md) describes the additive tables and downgrade considerations. Production rollout remains separately authorized.
+
+Phase 9 documents the [QA results and outstanding release gates](PHASE_9_RELEASE_READINESS.md) and the [operator checklist](PRODUCTION_RELEASE_CHECKLIST.md).

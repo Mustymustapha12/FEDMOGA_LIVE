@@ -43,3 +43,7 @@ With the HTTP opt-in enabled, `tests/views.test.ts` exercises Admin and Super Ad
 ## Phase 8 reports and reminders
 
 `tests/phase8-reporting.test.ts` checks shared report predicates, counts, status and date filters, 509 registration records across more than one streaming batch, membership export counts, CSV quoting and formula protection, role denial, and bank intake transitioning into the existing ledger. It also checks individual and bulk previews, actor-bound confirmation, concurrent deduplication, the eligibility recheck, safe failure history and transient retry without a second accepted email. The full opt-in requires the same disposable HTTP application and authenticated loopback mail sink as Phase 7. In addition to the Phase 7 test reject trigger, the sink uses capture-path suffixes `.defer` and `.reject-recipient` to simulate a one-time 450 and 550 for the synthetic address in the corresponding file.
+
+## Phase 9 release verification
+
+Use a newly initialized disposable database for each full integration run. Persistent synthetic users, mail settings, continuation credentials and rate counters affect repeat runs. See the [release-readiness report](PHASE_9_RELEASE_READINESS.md) for the full test, schema, benchmark and responsive results.

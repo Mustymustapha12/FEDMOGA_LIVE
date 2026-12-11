@@ -13,10 +13,10 @@ This Intel macOS workspace had Homebrew available, with no MySQL/MariaDB package
 
 ## Setup and verification order
 
-1. Provision an empty test instance or dedicated loopback service. Create a schema ending in `_test` and an app account restricted to it. The current bootstrapping path needs schema-local table creation and normal application CRUD. Avoid root credentials in the app.
+1. Provision an empty test instance or dedicated loopback service. Create a schema ending in `_test` and an app account restricted to it. The current bootstrapping path needs schema-local CREATE and REFERENCES privileges and normal application CRUD. Avoid root credentials in the app.
 2. Set a separate origin, credentials and encryption key. Explicitly set `ALLOW_LIVE_PAYMENTS=false`, use only test-mode provider credentials if needed, and use synthetic records. Disable scheduled invocations and keep the staging job secret unset. Use no mail transport or an authenticated TLS mail sink.
 3. Confirm the hostname, port, schema and grants with the staging owner before applying credentials. Confirm that backup and restore destinations are isolated. Inspect the app health response and exercise bootstrap only after verifying isolation.
 4. Run the database and HTTP checks using the same disposable database. Use a TLS-capable HTTPS origin or loopback HTTPS reverse proxy to cover production-mode cookies. For provider test callbacks, configure only a separate authorized test endpoint.
 5. Enable a staging scheduler only after proving the target URL and job secret are staging-only and the mail sink cannot deliver to real recipients. Leave the existing production schedule untouched.
 
-Before any later release, confirm which branch the host deploys, smoke-test the reviewed revision on staging and follow the [recovery runbook](BACKUP_AND_RECOVERY.md). Production rollout, merge and domain changes require explicit approval. No staging or production service was provisioned during Phase 2.
+Before any later release, confirm which branch the host deploys, smoke-test the reviewed revision on staging and follow the [recovery runbook](BACKUP_AND_RECOVERY.md). Production rollout, merge and domain changes require explicit approval. Follow the [production release checklist](PRODUCTION_RELEASE_CHECKLIST.md) after resolving the [Phase 9 QA findings](PHASE_9_RELEASE_READINESS.md).

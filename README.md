@@ -9,3 +9,5 @@ Start with the [project overview](docs/PROJECT_OVERVIEW.md), [development rules]
 Install locked dependencies with `npm ci`. Run `npm test`, `npm run typecheck` and `npm run build` for the baseline. To start a local app with `npm run dev`, first follow the [environment guide](docs/ENVIRONMENT_CONFIGURATION.md) and use a disposable database with synthetic records. The [testing guide](docs/TESTING_GUIDE.md) explains the opt-in database and HTTP tests.
 
 Use a dedicated development branch. Production deployment and merging to the default branch require explicit approval.
+
+See the [Phase 9 QA report](docs/PHASE_9_RELEASE_READINESS.md) and [production release checklist](docs/PRODUCTION_RELEASE_CHECKLIST.md) before promoting the development branch.
