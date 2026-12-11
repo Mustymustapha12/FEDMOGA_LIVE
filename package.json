@@ -15,9 +15,9 @@
     "format": "prettier --write app server tests next.config.ts"
   },
   "dependencies": {
-    "mysql2": "3.24.5",
-    "next": "16.3.8",
-    "nodemailer": "^10.0.13",
+    "mysql2": "3.26.5",
+    "next": "16.4.5",
+    "nodemailer": "^10.6.5",
     "react": "19.2.6",
     "react-dom": "19.2.6"
   },
