@@ -39,3 +39,9 @@ The `settings` row `smtp_configuration` holds a revision and an AES-256-GCM encr
 `bank_transfer_submissions` stores an intake record keyed by mode and external reference, with the reported amount/date and submitting administrator. Approval writes the existing payment and manual approval rows and records the payment ID on the submission in the same transaction. Pending intake contributes zero to confirmed balances. Superseded intake stays available for audit.
 
 `dues_reminder_tracking` stores the daily dedupe key, member and recipient snapshot, initiating administrator or scheduler, kind, plan, amount and date, eligibility fingerprint, and queue/attempt times. It joins `email_jobs` by the existing unique dedupe key. These tables do not cascade from financial or membership tables. If an older sanctioned synthetic cleanup removes the job, the reminder record shows that its queue data is unavailable. See the [data and recovery plan](PHASE_8_DATA_PLAN.md).
+
+## Duplicate consolidation
+
+An additive `registration_consolidations` table maps original payment IDs to one primary payment ID and holds the reviewed profile separately. Original registration answers, member credentials, payment references, dues, and renewal history retain their existing ownership. The payment foreign keys only remove consolidation metadata if the existing authorized test-data cleanup deletes a source payment. Review and consolidation audit entries remain in `audit_logs`.
+
+Before production rollout, verify a restorable backup, initialize the additive table using the existing schema initializer, and check the table definition and application grants. Application rollback can leave the additive table in place. Use only synthetic records to rehearse initialization and rollback.

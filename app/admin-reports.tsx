@@ -210,7 +210,9 @@ export default function AdminReports({
       ? { mode, method: "manual", status: "AWAITING_APPROVAL" }
       : workspace === "incomplete"
         ? { mode: "all", completion: "incomplete" }
-        : { mode: workspace === "all" ? "all" : mode };
+        : workspace === "all"
+          ? { mode: "all", recordView: "combined" }
+          : { mode };
   const [draft, setDraft] = useState(initial);
   const [applied, setApplied] = useState(initial);
   const [page, setPage] = useState(1),
@@ -241,7 +243,21 @@ export default function AdminReports({
       });
     return () => controller.abort();
   }, [params, page, size, revision]);
-  const fields = filterFields(kind)
+  const fields = [
+    ...(workspace === "all"
+      ? [
+          {
+            key: "recordView",
+            label: "Record view",
+            options: [
+              ["combined", "Combined records"],
+              ["original", "Original records"],
+            ] as const,
+          },
+        ]
+      : []),
+    ...filterFields(kind),
+  ]
     .filter(
       ({ key }) =>
         workspace !== "bank" || !["mode", "method", "completion"].includes(key),
@@ -370,6 +386,8 @@ export default function AdminReports({
         <p>
           Registration records include completed forms, unfinished checkouts and
           recorded bank transfers awaiting approval.
+          {workspace === "all" &&
+            " Choose Original records to list every record in the ledger."}
         </p>
       ) : (
         <p>
@@ -570,6 +588,12 @@ export default function AdminReports({
                         <>
                           <td data-label="Member">
                             <strong>{row.name}</strong>
+                            {!!row.consolidated && (
+                              <>
+                                {" "}
+                                <span className="pill">Combined record</span>
+                              </>
+                            )}
                             <br />
                             {row.email}
                             <br />
@@ -605,6 +629,12 @@ export default function AdminReports({
                         <>
                           <td data-label="Record">
                             <strong>{row.name}</strong>
+                            {!!row.consolidated && (
+                              <>
+                                {" "}
+                                <span className="pill">Combined record</span>
+                              </>
+                            )}
                             <br />
                             {row.email}
                             <br />

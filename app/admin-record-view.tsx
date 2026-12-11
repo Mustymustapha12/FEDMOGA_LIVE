@@ -154,6 +154,82 @@ function PaymentDetails({ payment }: { payment: Payment }) {
   );
 }
 
+function ConsolidatedProfile({
+  detail,
+  form,
+  onPayment,
+  onMember,
+}: {
+  detail: RegistrationDetail;
+  form: FormLabels;
+  onPayment?: (id: string) => void;
+  onMember?: (id: string) => void;
+}) {
+  const group = detail.consolidation;
+  if (!group) return null;
+  const labels = {
+    fullName: "Full name",
+    email: "Email",
+    phone: "Phone",
+    ...Object.fromEntries(
+      form.flatMap((section) =>
+        section.fields.map((field) => [field.id, field.label]),
+      ),
+    ),
+  };
+  return (
+    <section className="record-section">
+      <h3>Combined registration record</h3>
+      <RecordFields
+        fields={Object.entries(group.profile).map(([key, value]) => [
+          (labels as Record<string, string>)[key] || key,
+          typeof value === "boolean" ? (value ? "Yes" : "No") : value,
+        ])}
+      />
+      <p>
+        Last updated by {group.actor} · {date(group.date)}
+      </p>
+      <h4>Original registrations and histories</h4>
+      {group.sources.map((source) => (
+        <div className="record-history-entry" key={source.paymentId}>
+          <RecordFields
+            fields={[
+              [
+                "Record",
+                source.paymentId === group.primary
+                  ? "Primary"
+                  : "Linked original",
+              ],
+              ["Name", source.name],
+              ["Registration number", source.registrationNumber],
+              ["Payment reference", source.reference],
+              ["Payment status", paymentStatus(source.paymentStatus)],
+            ]}
+          />
+          <div className="button-row">
+            {onPayment && source.paymentId !== detail.record.id && (
+              <button
+                className="secondary"
+                onClick={() => onPayment(source.paymentId)}
+              >
+                View original registration
+              </button>
+            )}
+            {onMember && source.memberId && (
+              <button
+                className="secondary"
+                onClick={() => onMember(source.memberId!)}
+              >
+                View membership and dues history
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function RegistrationInformation({
   detail,
   form,
@@ -236,11 +312,15 @@ export function RegistrationView({
   form,
   onClose,
   onDelete,
+  onRelatedPayment,
+  onRelatedMember,
 }: {
   recordKey: { registrationId: string } | { paymentId: string };
   form: FormLabels;
   onClose: () => void;
   onDelete?: (id: string) => Promise<void>;
+  onRelatedPayment?: (id: string) => void;
+  onRelatedMember?: (id: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -284,6 +364,12 @@ export function RegistrationView({
           const unfinished = !record.registrationId && !record.completed;
           return (
             <>
+              <ConsolidatedProfile
+                detail={detail}
+                form={form}
+                onPayment={onRelatedPayment}
+                onMember={onRelatedMember}
+              />
               <RegistrationInformation detail={detail} form={form} />
               <div className="button-row">
                 {unfinished && record.status === "SUCCESS" && (
@@ -510,6 +596,7 @@ export function MemberView({
                 {actions(member)}
               </section>
               <DuesHistory dues={dues} />
+              <ConsolidatedProfile detail={detail.registration} form={form} />
               <RegistrationInformation
                 detail={detail.registration}
                 form={form}

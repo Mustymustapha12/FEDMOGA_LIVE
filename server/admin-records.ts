@@ -1,6 +1,7 @@
 import { database } from "./database";
 import { duesConfig } from "./dues";
 import { membershipStatus, today, validPlan } from "./calendar";
+import { registrationConsolidation } from "./registration-duplicates";
 import { HttpError } from "./security";
 
 type RegistrationPayment = {
@@ -87,7 +88,11 @@ export async function registrationDetail(
             .all<RegistrationPayment>()
         ).results
       : [];
-  return { record, matchingAttempts };
+  return {
+    record,
+    matchingAttempts,
+    consolidation: await registrationConsolidation(record.id, record.mode),
+  };
 }
 
 type DuesHistoryEntry = {

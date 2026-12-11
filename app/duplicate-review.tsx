@@ -4,6 +4,19 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { DuplicateReview } from "../server/registration-duplicates";
 
 type Pair = DuplicateReview["pairs"][number];
+type Merge = {
+  primary: string;
+  fields: Pair["fields"][number];
+  confirmed: boolean;
+};
+const fieldNames: Record<string, string> = {
+  fullName: "Full name",
+  email: "Email",
+  phone: "Phone",
+  dob: "Date of birth",
+  year: "Graduation year",
+};
+
 export type ReviewRecordKey =
   { registrationId: string } | { paymentId: string };
 
@@ -81,24 +94,53 @@ function ReviewPair({
   pair,
   onView,
   onSave,
+  labels,
 }: {
   pair: Pair;
   onView: (key: ReviewRecordKey) => void;
-  onSave: (pair: Pair, outcome: string) => Promise<void>;
+  onSave: (pair: Pair, outcome: string, merge?: Merge) => Promise<void>;
+  labels: Record<string, string>;
 }) {
   const [saving, setSaving] = useState(false);
+  const [outcome, setOutcome] = useState<string>(pair.review?.outcome ?? "");
+  const [primary, setPrimary] = useState("");
+  const [fields, setFields] = useState<Merge["fields"]>({});
+  const [confirmed, setConfirmed] = useState(false);
+  const fieldKeys = [
+    ...new Set(pair.fields.flatMap((record) => Object.keys(record))),
+  ];
+  const combined =
+    pair.groups[0] && pair.groups[0].primary === pair.groups[1]?.primary
+      ? pair.groups[0]
+      : null;
+  function selectPrimary(id: string) {
+    setPrimary(id);
+    const selected = id === pair.first.paymentId ? 0 : 1;
+    setFields({ ...pair.fields[1 - selected], ...pair.fields[selected] });
+    setConfirmed(false);
+  }
+  function changeField(key: string, value: string | boolean) {
+    setFields((previous) => ({ ...previous, [key]: value }));
+    setConfirmed(false);
+  }
   const [message, setMessage] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const outcome = String(
-      new FormData(event.currentTarget).get("outcome") || "",
-    );
     if (!outcome) return;
     setSaving(true);
     setMessage("");
     try {
-      await onSave(pair, outcome);
-      setMessage("Review recorded.");
+      await onSave(
+        pair,
+        outcome,
+        outcome === "same_person" ? { primary, fields, confirmed } : undefined,
+      );
+      setConfirmed(false);
+      setMessage(
+        outcome === "same_person"
+          ? "Combined record saved."
+          : "Review recorded.",
+      );
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Could not record the review.",
@@ -145,12 +187,45 @@ function ReviewPair({
           ? `Latest review: ${outcomeLabels[pair.review.outcome]} · ${pair.review.actor} · ${date(pair.review.date)}`
           : "No review outcome recorded"}
       </p>
-      <form className="button-row" onSubmit={submit}>
+      {combined && (
+        <p>
+          <strong>Combined record</strong> · {String(combined.profile.fullName)}{" "}
+          · Last updated by {combined.actor} on {date(combined.date)}{" "}
+          <button
+            className="secondary"
+            onClick={() => onView({ paymentId: combined.primary })}
+          >
+            Open combined record
+          </button>
+        </p>
+      )}
+      {pair.history.length > 0 && (
+        <details>
+          <summary>Review history</summary>
+          <ol>
+            {pair.history.map((review, index) => (
+              <li key={index}>
+                {outcomeLabels[review.outcome]} · {review.actor} ·{" "}
+                <time dateTime={review.date}>
+                  {new Date(review.date).toLocaleString("en-NG", {
+                    timeZone: "Africa/Lagos",
+                  })}
+                </time>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      <form onSubmit={submit}>
         <label>
           Review outcome
           <select
             name="outcome"
-            defaultValue={pair.review?.outcome ?? ""}
+            value={outcome}
+            onChange={(event) => {
+              setOutcome(event.target.value);
+              setConfirmed(false);
+            }}
             required
           >
             <option value="">Select outcome</option>
@@ -161,8 +236,129 @@ function ReviewPair({
             ))}
           </select>
         </label>
-        <button type="submit" className="secondary" disabled={saving}>
-          Save review
+        {outcome === "same_person" && (
+          <>
+            <p>
+              The combined details are for administrative review. The original
+              registrations, login accounts, payments and dues stay linked to
+              their original records.
+            </p>
+            <label>
+              Primary record
+              <select
+                required
+                value={primary}
+                onChange={(event) => selectPrimary(event.target.value)}
+              >
+                <option value="">Choose the primary record</option>
+                <option value={pair.first.paymentId}>
+                  {pair.first.name} ·{" "}
+                  {pair.first.registrationNumber || pair.first.reference}{" "}
+                  (earliest)
+                </option>
+                <option value={pair.second.paymentId}>
+                  {pair.second.name} ·{" "}
+                  {pair.second.registrationNumber || pair.second.reference}{" "}
+                  (potential duplicate)
+                </option>
+              </select>
+            </label>
+            {primary && (
+              <>
+                <fieldset className="record-section" disabled={saving}>
+                  <legend>Details to retain in the combined record</legend>
+                  {fieldKeys.map((key) => {
+                    const label = labels[key] || fieldNames[key] || key;
+                    const value = fields[key];
+                    return (
+                      <fieldset key={key} className="record-section">
+                        <legend>{label}</legend>
+                        <div className="button-row">
+                          {pair.fields.map((source, index) =>
+                            source[key] === undefined ? null : (
+                              <button
+                                type="button"
+                                className="secondary"
+                                key={index}
+                                onClick={() => changeField(key, source[key])}
+                              >
+                                Use {index === 0 ? "earliest" : "duplicate"}:{" "}
+                                {typeof source[key] === "boolean"
+                                  ? source[key]
+                                    ? "Yes"
+                                    : "No"
+                                  : source[key] || "Blank"}
+                              </button>
+                            ),
+                          )}
+                        </div>
+                        <label>
+                          Combined {label}
+                          {typeof value === "boolean" ? (
+                            <select
+                              value={String(value)}
+                              onChange={(event) =>
+                                changeField(key, event.target.value === "true")
+                              }
+                            >
+                              <option value="true">Yes</option>
+                              <option value="false">No</option>
+                            </select>
+                          ) : (
+                            <input
+                              type={
+                                key === "email"
+                                  ? "email"
+                                  : key === "phone"
+                                    ? "tel"
+                                    : "text"
+                              }
+                              required={["fullName", "email", "phone"].includes(
+                                key,
+                              )}
+                              value={value ?? ""}
+                              maxLength={
+                                key === "fullName"
+                                  ? 160
+                                  : key === "email"
+                                    ? 255
+                                    : key === "phone"
+                                      ? 30
+                                      : 4000
+                              }
+                              onChange={(event) =>
+                                changeField(key, event.target.value)
+                              }
+                            />
+                          )}
+                        </label>
+                      </fieldset>
+                    );
+                  })}
+                </fieldset>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                  />{" "}
+                  I confirm these records belong to the same person and have
+                  reviewed the combined details.
+                </label>
+              </>
+            )}
+          </>
+        )}
+        <button
+          type="submit"
+          className="secondary"
+          disabled={
+            saving ||
+            !outcome ||
+            (outcome === "same_person" && (!primary || !confirmed))
+          }
+        >
+          {outcome === "same_person" ? "Save combined record" : "Save review"}
         </button>
       </form>
       {message && <p role="status">{message}</p>}
@@ -175,8 +371,10 @@ const endpoint = "/api/admin/registrations/duplicates";
 export default function DuplicateReviewPanel({
   initialMode,
   onView,
+  labels,
 }: {
   initialMode: string;
+  labels: Record<string, string>;
   onView: (key: ReviewRecordKey) => void;
 }) {
   const [mode, setMode] = useState(initialMode === "live" ? "live" : "test");
@@ -208,7 +406,7 @@ export default function DuplicateReviewPanel({
     setPage(next);
   }
 
-  async function save(pair: Pair, outcome: string) {
+  async function save(pair: Pair, outcome: string, merge?: Merge) {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -217,6 +415,10 @@ export default function DuplicateReviewPanel({
         first: pair.first.paymentId,
         second: pair.second.paymentId,
         outcome,
+        ...merge,
+        expected: pair.groups.map((group) =>
+          group ? group.primary + ":" + group.date : null,
+        ),
       }),
     });
     if (!response.ok)
@@ -228,7 +430,7 @@ export default function DuplicateReviewPanel({
 
   return (
     <section className="section">
-      <h2>Review possible duplicates</h2>
+      <h2>Review Duplicates</h2>
       <p>
         Exact contact matches can be shared by different people. Review the
         original records before recording an outcome. Unsaved bank transfers are
@@ -258,6 +460,7 @@ export default function DuplicateReviewPanel({
               <ReviewPair
                 key={pair.id}
                 pair={pair}
+                labels={labels}
                 onSave={save}
                 onView={onView}
               />

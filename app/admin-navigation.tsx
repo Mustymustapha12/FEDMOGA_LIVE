@@ -5,6 +5,7 @@ export const adminGroups = [
     title: "Registrations",
     items: {
       registrations: "All Registrations",
+      duplicateReview: "Review Duplicates",
       incomplete: "Pending & Incomplete",
       manual: "Previous Payments to Approve",
       registrationReports: "Reports & Export",

@@ -206,6 +206,7 @@ test(
           registration: true,
           date: "2026-01-02T00:00:00.000Z",
           formEmail: account("alternate-form"),
+          year: "2001",
         },
       );
       const newer = await seed(
@@ -572,6 +573,24 @@ test(
           ),
         );
       }
+      const merge = {
+        ...review,
+        outcome: "same_person",
+        primary: newer.id,
+        fields: {
+          fullName: "Synthetic Combined Record",
+          email,
+          phone: "08025002222",
+          year: "2002",
+        },
+        confirmed: true,
+        expected: [null, null],
+      };
+      assert.equal(
+        (await call(endpoint, { ...merge, confirmed: false }, admin)).status,
+        400,
+      );
+      assert.equal((await call(endpoint, merge, member)).status, 401);
       assert.equal((await call(endpoint, review, admin)).status, 200);
       assert.equal(
         find(await allPairs(root), older.id, newer.id)?.review?.outcome,
@@ -580,6 +599,18 @@ test(
       assert.equal(
         find(await allPairs(root), older.id, newer.id)?.review?.actor,
         adminEmail,
+      );
+      assert.equal((await call(endpoint, merge, admin)).status, 409);
+      assert.equal(
+        (
+          await db
+            .prepare(
+              "SELECT COUNT(*) AS n FROM registration_consolidations WHERE payment_id IN (?,?)",
+            )
+            .bind(older.id, newer.id)
+            .first<{ n: number }>()
+        )?.n,
+        0,
       );
       assert.equal(
         (await call(endpoint, { ...review, outcome: "uncertain" }, root))
@@ -595,6 +626,88 @@ test(
           .status,
         404,
       );
+      const secondMemberId = randomUUID(),
+        duesId = randomUUID();
+      await db
+        .prepare(
+          "INSERT INTO members(id,registration_id,email,name,phone,mode,created_at) VALUES(?,?,?,?,?,'test',?)",
+        )
+        .bind(
+          secondMemberId,
+          newer.registrationId,
+          account("combined-member"),
+          "Synthetic Second Member",
+          "08025002222",
+          now,
+        )
+        .run();
+      await db
+        .prepare(
+          "INSERT INTO dues_payments(id,member_id,reference,plan,amount_kobo,mode,source,status,created_at) VALUES(?,?,?,'monthly',500000,'test','Manual','SUCCESS',?)",
+        )
+        .bind(duesId, secondMemberId, "FEDMOGA-DUES-" + randomUUID(), now)
+        .run();
+      const ledgerBefore = await db
+        .prepare(
+          "SELECT p.id,p.reference,p.email,r.id AS registration,m.id AS member,m.email AS memberEmail FROM payments p JOIN registrations r ON r.payment_id=p.id JOIN members m ON m.registration_id=r.id WHERE p.id IN (?,?) ORDER BY p.id",
+        )
+        .bind(older.id, newer.id)
+        .all();
+      const outcome = await call(endpoint, merge, admin);
+      assert.equal(outcome.status, 200, await outcome.text());
+      assert.equal((await call(endpoint, merge, root)).status, 409);
+      assert.equal((await call(endpoint, review, admin)).status, 409);
+      const ledgerAfter = await db
+        .prepare(
+          "SELECT p.id,p.reference,p.email,r.id AS registration,m.id AS member,m.email AS memberEmail FROM payments p JOIN registrations r ON r.payment_id=p.id JOIN members m ON m.registration_id=r.id WHERE p.id IN (?,?) ORDER BY p.id",
+        )
+        .bind(older.id, newer.id)
+        .all();
+      assert.deepEqual(ledgerAfter, ledgerBefore);
+      assert.equal(
+        (
+          await db
+            .prepare("SELECT member_id FROM dues_payments WHERE id=?")
+            .bind(duesId)
+            .first<{ member_id: string }>()
+        )?.member_id,
+        secondMemberId,
+      );
+      const result = await call(
+        "/api/admin/registrations/detail?paymentId=" + older.id,
+        undefined,
+        admin,
+      );
+      assert.equal(result.status, 200);
+      const detail = await result.json();
+      assert.equal(detail.consolidation.primary, newer.id);
+      assert.equal(
+        detail.consolidation.profile.fullName,
+        merge.fields.fullName,
+      );
+      assert.equal(detail.consolidation.sources.length, 2);
+      const audit = await db
+        .prepare(
+          "SELECT actor,target FROM audit_logs WHERE action='registration.duplicate.consolidated' AND target LIKE ?",
+        )
+        .bind("%" + newer.id + "%")
+        .first<{ actor: string; target: string }>();
+      assert.equal(audit?.actor, adminEmail);
+      assert.equal(JSON.parse(audit?.target ?? "{}").primary, newer.id);
+      const list =
+        "/api/admin/reports?kind=registrations&mode=test&recordView=combined&name=" +
+        encodeURIComponent(merge.fields.fullName);
+      const combinedReport = await call(list, undefined, root);
+      assert.equal(combinedReport.status, 200);
+      const combined = await combinedReport.json();
+      assert.equal(combined.total, 1);
+      assert.equal(combined.rows[0].paymentId, newer.id);
+      const originals = await call(
+        "/api/admin/reports?kind=registrations&mode=test&name=Synthetic%20Historical",
+        undefined,
+        root,
+      );
+      assert.ok((await originals.json()).total >= 2);
       assert.equal(
         (await initialize(request({ ...holder, email, phone: "08025000001" })))
           .status,

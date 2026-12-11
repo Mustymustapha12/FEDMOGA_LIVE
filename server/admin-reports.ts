@@ -154,6 +154,12 @@ async function definition(
   const mode = params.has("mode")
     ? option(params, "mode", ["all", "test", "live"])
     : await setting("paystack_mode", "test");
+  const combined =
+    kind === "registrations" && params.get("recordView") === "combined";
+  const combinedField = (jsonKey: string, column: string) =>
+    combined
+      ? `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(person.profile_json,'$.${jsonKey}')),${column})`
+      : column;
   const status = option(params, "status", [
     "all",
     "SUCCESS",
@@ -204,7 +210,7 @@ async function definition(
     SELECT CONCAT('dues:',d.id),d.created_at,'dues',d.id,r.id,r.number,m.id,m.name,m.email,m.phone,r.created_at,1,
       CASE WHEN d.source='Manual' THEN 'manual' ELSE 'online' END,
       d.status,d.amount_kobo,COALESCE(d.external_reference,d.reference),d.paid_at,d.approved_by,
-      IF(d.source='Manual' AND d.status='SUCCESS',d.created_at,NULL),NULL,NULL,d.plan,d.period_start,d.period_end,d.mode,NULL,NULL
+      IF(d.source='Manual' AND d.status='SUCCESS',d.created_at,NULL),NULL,NULL,d.plan,d.period_start,d.period_end,d.mode,NULL,NULL,0
     FROM dues_payments d JOIN members m ON m.id=d.member_id JOIN registrations r ON r.id=m.registration_id
     WHERE 1=1${modeFilter("d.mode")}${modeFilter("m.mode")}`
       : "";
@@ -212,16 +218,19 @@ async function definition(
     cte: `WITH ledger AS (
       SELECT CONCAT('registration:',p.id) AS rowKey, COALESCE(r.created_at,p.created_at) AS sortAt,
         'registration' AS category,p.id AS paymentId,r.id AS registrationId,r.number AS number,m.id AS memberId,
-        p.full_name AS name,p.email,p.phone,r.created_at AS registeredAt,IF(r.id IS NULL,0,1) AS completed,
+        ${combinedField("fullName", "p.full_name")} AS name,${combinedField("email", "p.email")} AS email,${combinedField("phone", "p.phone")} AS phone,r.created_at AS registeredAt,IF(r.id IS NULL,0,1) AS completed,
         IF(a.payment_id IS NULL,'online','manual') AS method,p.status,p.amount_kobo AS amountKobo,
         COALESCE(a.external_reference,p.reference) AS reference,p.paid_at AS paidAt,a.approved_by AS approvedBy,
-        a.approved_at AS approvedAt,NULL AS reportedDate,NULL AS submittedBy,NULL AS plan,NULL AS periodStart,NULL AS periodEnd,p.mode AS paymentMode,NULL AS rejectedBy,NULL AS rejectedAt
+        a.approved_at AS approvedAt,NULL AS reportedDate,NULL AS submittedBy,NULL AS plan,NULL AS periodStart,NULL AS periodEnd,p.mode AS paymentMode,NULL AS rejectedBy,NULL AS rejectedAt,
+        ${combined ? "person.payment_id IS NOT NULL" : "0"} AS consolidated
       FROM payments p LEFT JOIN registrations r ON r.payment_id=p.id
       LEFT JOIN members m ON m.registration_id=r.id LEFT JOIN manual_payments a ON a.payment_id=p.id
+      ${combined ? "LEFT JOIN registration_consolidations person ON person.payment_id=p.id" : ""}
       WHERE 1=1${modeFilter("p.mode")}
+      ${combined ? "AND (person.payment_id IS NULL OR person.payment_id=person.primary_payment_id)" : ""}
       UNION ALL
       SELECT CONCAT('intake:',s.id),s.created_at,'registration',NULL,NULL,NULL,NULL,s.name,s.email,s.phone,NULL,0,
-        'manual',IF(j.id IS NULL,'AWAITING_APPROVAL','REJECTED'),s.amount_kobo,s.external_reference,NULL,NULL,NULL,s.reported_date,s.submitted_by,NULL,NULL,NULL,s.mode,j.actor,j.created_at
+        'manual',IF(j.id IS NULL,'AWAITING_APPROVAL','REJECTED'),s.amount_kobo,s.external_reference,NULL,NULL,NULL,s.reported_date,s.submitted_by,NULL,NULL,NULL,s.mode,j.actor,j.created_at,0
       FROM bank_transfer_submissions s
       LEFT JOIN audit_logs j ON j.target=s.id AND j.action='manual_payment.rejected'
       WHERE s.approved_payment_id IS NULL${modeFilter("s.mode")}

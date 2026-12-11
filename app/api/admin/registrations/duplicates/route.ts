@@ -30,13 +30,23 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const admin = await requireAdmin();
-    const { mode, first, second, outcome } = await readJson(req);
+    const {
+      mode,
+      first,
+      second,
+      outcome,
+      primary,
+      fields,
+      confirmed,
+      expected,
+    } = await readJson(req);
     await recordDuplicateReview(
       reviewMode(mode),
       first,
       second,
       outcome,
       admin.email,
+      { primary, fields, confirmed, expected },
     );
     return Response.json({ ok: true });
   } catch (error) {

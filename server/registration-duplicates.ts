@@ -3,8 +3,8 @@ import {
   normalizeRegistrationName as nameKey,
   normalizeRegistrationPhone as phoneKey,
 } from "../app/registration-identity";
-import { database, transaction } from "./database";
-import { digest, HttpError } from "./security";
+import { audit, database, transaction } from "./database";
+import { digest, HttpError, validEmail } from "./security";
 
 type Identity = { name: string; email: string; phone: string };
 type Row = Identity & {
@@ -176,6 +176,98 @@ function matchingReasons(first: Row, second: Row) {
   return keys(second).filter((reason) => existing.has(reasonKey(reason)));
 }
 
+type Profile = Record<string, string | boolean>;
+function profileFields(row: Row): Profile {
+  let submitted: unknown;
+  try {
+    submitted = JSON.parse(row.answers || "{}");
+  } catch {
+    submitted = {};
+  }
+  return {
+    ...Object.fromEntries(
+      Object.entries(
+        submitted && typeof submitted === "object" ? submitted : {},
+      ).filter(
+        ([key, value]) =>
+          /^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(key) &&
+          key !== "constructor" &&
+          (typeof value === "string" || typeof value === "boolean"),
+      ),
+    ),
+    fullName: row.name,
+    email: row.email,
+    phone: row.phone,
+  };
+}
+
+type Group = { primary: string; profile: Profile; actor: string; date: string };
+async function linkedGroups(db: Db, ids: string[]) {
+  const groups = new Map<string, Group>();
+  if (!ids.length) return groups;
+  const { results } = await db
+    .prepare(
+      `SELECT l.payment_id AS source,p.payment_id AS id,p.profile_json AS profile,p.actor,p.updated_at AS date
+     FROM registration_consolidations l JOIN registration_consolidations p
+       ON p.payment_id=l.primary_payment_id WHERE l.payment_id IN (${ids.map(() => "?").join(",")})`,
+    )
+    .bind(...ids)
+    .all<{
+      source: string;
+      id: string;
+      profile: string;
+      actor: string;
+      date: string;
+    }>();
+  for (const row of results)
+    groups.set(row.source, {
+      primary: row.id,
+      profile: JSON.parse(row.profile),
+      actor: row.actor,
+      date: row.date,
+    });
+  return groups;
+}
+
+async function groupIds(db: Db, primary: string) {
+  const { results } = await db
+    .prepare(
+      "SELECT payment_id AS id FROM registration_consolidations WHERE primary_payment_id=? ORDER BY payment_id",
+    )
+    .bind(primary)
+    .all<{ id: string }>();
+  return results.map(({ id }) => id);
+}
+
+export async function registrationConsolidation(
+  paymentId: string,
+  mode: string,
+) {
+  const db = database();
+  const group = (await linkedGroups(db, [paymentId])).get(paymentId);
+  if (!group) return null;
+  const { results } = await db
+    .prepare(
+      `SELECT p.id AS paymentId,p.full_name AS name,p.status AS paymentStatus,
+            COALESCE(a.external_reference,p.reference) AS reference,r.number AS registrationNumber,m.id AS memberId
+       FROM registration_consolidations l JOIN payments p ON p.id=l.payment_id
+       LEFT JOIN manual_payments a ON a.payment_id=p.id
+       LEFT JOIN registrations r ON r.payment_id=p.id LEFT JOIN members m ON m.registration_id=r.id
+       WHERE l.primary_payment_id=? AND p.mode=?
+       ORDER BY (p.id=?) DESC,p.created_at,p.id`,
+    )
+    .bind(group.primary, mode, group.primary)
+    .all<{
+      paymentId: string;
+      name: string;
+      paymentStatus: string;
+      reference: string;
+      registrationNumber: string | null;
+      memberId: string | null;
+    }>();
+  return { ...group, sources: results };
+}
+
 function record(row: Row) {
   return {
     paymentId: row.paymentId,
@@ -260,24 +352,49 @@ export async function duplicateReview(mode: string, page: number) {
         date: review.date,
       });
   }
+  const groups = await linkedGroups(db, [
+    ...new Set(
+      selected.flatMap(({ first, second }) => [
+        first.paymentId,
+        second.paymentId,
+      ]),
+    ),
+  ]);
   return {
     page,
     total: pairs.size,
     size,
-    pairs: selected.map(({ id, first, second, reasons }) => ({
-      id,
-      first: record(first),
-      second: record(second),
-      reasons: Array.from(
-        new Map(
-          reasons.map(({ kind, value }) => {
-            const contact = kind === "email" || kind === "phone" ? value : null;
-            return [kind + ":" + (contact ?? ""), { kind, value: contact }];
-          }),
-        ).values(),
-      ),
-      review: latest.get(id) ?? null,
-    })),
+    pairs: selected.map(({ id, first, second, reasons }) => {
+      const firstGroup = groups.get(first.paymentId) ?? null;
+      const secondGroup = groups.get(second.paymentId) ?? null;
+      return {
+        id,
+        first: record(first),
+        second: record(second),
+        reasons: Array.from(
+          new Map(
+            reasons.map(({ kind, value }) => {
+              const contact =
+                kind === "email" || kind === "phone" ? value : null;
+              return [kind + ":" + (contact ?? ""), { kind, value: contact }];
+            }),
+          ).values(),
+        ),
+        review: latest.get(id) ?? null,
+        fields: [
+          firstGroup?.profile ?? profileFields(first),
+          secondGroup?.profile ?? profileFields(second),
+        ] as const,
+        groups: [firstGroup, secondGroup] as const,
+        history: reviews
+          .filter((row) => row.target === id)
+          .map((row) => ({
+            outcome: row.action.slice(actionPrefix.length) as Outcome,
+            actor: row.actor,
+            date: row.date,
+          })),
+      };
+    }),
   };
 }
 
@@ -287,6 +404,12 @@ export async function recordDuplicateReview(
   second: unknown,
   outcome: unknown,
   actor: string,
+  merge?: {
+    primary: unknown;
+    fields: unknown;
+    confirmed: unknown;
+    expected: unknown;
+  },
 ) {
   if (
     typeof first !== "string" ||
@@ -297,22 +420,136 @@ export async function recordDuplicateReview(
     !outcomes.some((allowed) => allowed === outcome)
   )
     throw new HttpError("Invalid duplicate review");
-  const db = database();
-  const records = await rows(db, mode, [first, second]);
-  if (records.length !== 2 || !matchingReasons(records[0], records[1]).length)
-    throw new HttpError("These records no longer have a reliable match", 404);
-  await db
-    .prepare(
-      "INSERT INTO audit_logs(id,actor,action,target,created_at) VALUES(?,?,?,?,?)",
+
+  await registrationTransaction(async (db) => {
+    const records = await rows(db, mode, [first, second]);
+    if (records.length !== 2 || !matchingReasons(records[0], records[1]).length)
+      throw new HttpError("These records no longer have a reliable match", 404);
+
+    const groups = await linkedGroups(db, [first, second]);
+    const a = groups.get(first);
+    const b = groups.get(second);
+    const target = pairKey(first, second);
+    if (outcome !== "same_person") {
+      if (a && b && a.primary === b.primary)
+        throw new HttpError(
+          "These records are already combined. Their original histories remain available.",
+          409,
+        );
+      await audit(actor, actionPrefix + outcome, target, db);
+      return;
+    }
+    if (
+      merge?.confirmed !== true ||
+      (merge.primary !== first && merge.primary !== second)
     )
-    .bind(
-      crypto.randomUUID(),
+      throw new HttpError("Choose the primary record and confirm the merge");
+    const revision = (g?: Group) => (g ? g.primary + ":" + g.date : null);
+    if (
+      !Array.isArray(merge.expected) ||
+      merge.expected.length !== 2 ||
+      merge.expected[0] !== revision(a) ||
+      merge.expected[1] !== revision(b)
+    )
+      throw new HttpError(
+        "The combined record changed. Refresh the review before saving.",
+        409,
+      );
+    if (
+      !merge.fields ||
+      typeof merge.fields !== "object" ||
+      Array.isArray(merge.fields)
+    )
+      throw new HttpError("Choose which details to retain");
+
+    const allowed = new Set([
+      ...records.flatMap((record) => Object.keys(profileFields(record))),
+      ...Object.keys(a?.profile || {}),
+      ...Object.keys(b?.profile || {}),
+    ]);
+    const fields = Object.entries(merge.fields);
+    if (
+      fields.some(
+        ([key, value]) =>
+          !allowed.has(key) ||
+          (typeof value !== "boolean" &&
+            (typeof value !== "string" || value.length > 4000)),
+      )
+    )
+      throw new HttpError("A selected profile detail is invalid");
+    const profile = Object.fromEntries(fields) as Profile;
+    if (
+      typeof profile.fullName !== "string" ||
+      !profile.fullName.trim() ||
+      profile.fullName.length > 160 ||
+      !validEmail(profile.email) ||
+      typeof profile.phone !== "string" ||
+      profile.phone.length > 30 ||
+      !phoneKey(profile.phone)
+    )
+      throw new HttpError(
+        "Enter a valid name, email and phone for the combined profile",
+      );
+
+    const primary = merge.primary;
+    const firstIds = a ? await groupIds(db, a.primary) : [first];
+    const secondIds = b ? await groupIds(db, b.primary) : [second];
+    const ids = [...new Set([...firstIds, ...secondIds])];
+    if (!a || !b || a.primary !== b.primary) {
+      const different = new Set<string>();
+      for (const id of firstIds)
+        for (const other of secondIds)
+          if (id !== other) different.add(pairKey(id, other));
+      const keys = [...different];
+      for (let i = 0; i < keys.length; i += 200) {
+        const batch = keys.slice(i, i + 200);
+        const { results } = await db
+          .prepare(
+            `SELECT action,target FROM audit_logs
+           WHERE action IN (?,?,?) AND target IN (${batch.map(() => "?").join(",")})
+           ORDER BY created_at DESC,id DESC`,
+          )
+          .bind(...outcomeActions, ...batch)
+          .all<{ action: string; target: string }>();
+        const latest = new Map<string, string>();
+        for (const row of results)
+          if (!latest.has(row.target)) latest.set(row.target, row.action);
+        if ([...latest.values()].includes(actionPrefix + "different_people"))
+          throw new HttpError(
+            "Review the conflicting Different people decision before combining these records.",
+            409,
+          );
+      }
+    }
+    const now = new Date().toISOString();
+    for (const id of ids) {
+      const payload = id === primary ? JSON.stringify(profile) : null;
+      await db
+        .prepare(
+          `INSERT INTO registration_consolidations(payment_id,primary_payment_id,profile_json,actor,updated_at)
+         VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE primary_payment_id=VALUES(primary_payment_id),
+          profile_json=VALUES(profile_json),actor=VALUES(actor),updated_at=VALUES(updated_at)`,
+        )
+        .bind(id, primary, payload, actor, now)
+        .run();
+    }
+    await audit(actor, actionPrefix + outcome, target, db);
+    await audit(
       actor,
-      actionPrefix + outcome,
-      pairKey(first, second),
-      new Date().toISOString(),
-    )
-    .run();
+      actionPrefix +
+        (a && b && a.primary === b.primary
+          ? "consolidation_updated"
+          : "consolidated"),
+      JSON.stringify({
+        pair: target,
+        primary,
+        first,
+        second,
+        records: ids.length,
+      }),
+      db,
+    );
+  });
 }
 
 export type DuplicateReview = Awaited<ReturnType<typeof duplicateReview>>;

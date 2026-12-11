@@ -106,7 +106,6 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
   const [reportMember, setReportMember] = useState<string | null>(null);
   const [memberCohort, setMemberCohort] = useState<MemberCohort>("all");
   const [adminOrder, setAdminOrder] = useState("asc");
-  const [duplicateReviewOpen, setDuplicateReviewOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState<
     "danger" | "success" | "warning" | "info"
   >("info");
@@ -853,26 +852,19 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         />
                       </details>
                     )}
-                    {tab === "registrations" && (
-                      <>
-                        <button
-                          className="secondary"
-                          aria-expanded={duplicateReviewOpen}
-                          onClick={() =>
-                            setDuplicateReviewOpen((open) => !open)
-                          }
-                        >
-                          {duplicateReviewOpen
-                            ? "Close duplicate review"
-                            : "Review possible duplicates"}
-                        </button>
-                        {duplicateReviewOpen && (
-                          <DuplicateReviewPanel
-                            initialMode={state.paystackMode}
-                            onView={setRecordKey}
-                          />
+                    {tab === "duplicateReview" && (
+                      <DuplicateReviewPanel
+                        initialMode={state.paystackMode}
+                        labels={Object.fromEntries(
+                          form.flatMap((section) =>
+                            section.fields.map((field) => [
+                              field.id,
+                              field.label,
+                            ]),
+                          ),
                         )}
-                      </>
+                        onView={setRecordKey}
+                      />
                     )}
                     {recordKey && (
                       <RegistrationView
@@ -880,6 +872,13 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         recordKey={recordKey}
                         form={form}
                         onClose={() => setRecordKey(null)}
+                        onRelatedPayment={(paymentId) =>
+                          setRecordKey({ paymentId })
+                        }
+                        onRelatedMember={(id) => {
+                          setRecordKey(null);
+                          setReportMember(id);
+                        }}
                         onDelete={
                           state.admin.role === "SUPER_ADMIN"
                             ? async (id) => {

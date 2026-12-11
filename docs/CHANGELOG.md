@@ -50,3 +50,7 @@ Updated Next.js to 16.5.1 and Nodemailer to 10.1.4 in response to package adviso
 ## Phase 9 remediation
 
 Aligned the administrative sidebar, added the filtered All Registrations and Pending & Incomplete workspaces, and integrated bank-transfer review and audit-backed rejection. Preserved Payment History, duplicate review, manual approval and submitted-form export. Added release verification for expired sessions and the public checkout and continuation workflow.
+
+## Duplicate review and consolidation
+
+Added a separate Review Duplicates submenu and a confirmed Same person workflow with primary-record selection and editable combined details. The combined view preserves links to all original payment and membership histories. Different people remains an audit-only decision. Review and consolidation events record their actor and timestamp. The database upgrade adds only the consolidation metadata table.
