@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { brandedMail } from "./mail-branding";
 import { appOrigin, HttpError } from "./security";
 import { database } from "./database";
+import { effectiveSmtp, type SmtpConfig } from "./smtp-settings";
 export async function sendContinuation(
   reference: string,
   token: string,
@@ -43,42 +44,94 @@ export async function sendContinuation(
     .run();
 }
 
-export function emailConfiguration() {
-  const missing = [
-    "SMTP_HOST",
-    "SMTP_USER",
-    "SMTP_PASSWORD",
-    "SMTP_FROM",
-  ].filter((name) => !process.env[name]?.trim());
-  const port = Number(process.env.SMTP_PORT || 465);
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    missing.push("SMTP_PORT");
-  return { configured: missing.length === 0, missing };
+export async function emailConfiguration() {
+  try {
+    const { config, missing } = await effectiveSmtp();
+    return { configured: !!config, missing };
+  } catch {
+    return {
+      configured: false,
+      missing: ["SMTP configuration or encryption key"],
+    };
+  }
 }
+
+function transportFor(config: SmtpConfig) {
+  return nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.encryption === "tls",
+    requireTLS: config.encryption === "starttls",
+    tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
+    auth: { user: config.username, pass: config.password },
+    disableFileAccess: true,
+    disableUrlAccess: true,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  });
+}
+
+export class MailDeliveryError extends HttpError {
+  constructor(
+    message: string,
+    public outcome: "retry" | "failed" | "uncertain",
+  ) {
+    super(message, 503);
+  }
+}
+
+function smtpError(error: unknown) {
+  if (error instanceof HttpError) return error;
+  const detail = error as {
+    code?: string;
+    responseCode?: number;
+    command?: string;
+  } | null;
+  const code = detail?.code;
+  const responseCode = detail?.responseCode ?? 0;
+  const connectionFailure =
+    ["ECONNREFUSED", "EAI_AGAIN", "EDNS"].includes(code || "") ||
+    (["ECONNECTION", "ETIMEDOUT"].includes(code || "") &&
+      detail?.command === "CONN");
+  const outcome =
+    (responseCode >= 400 && responseCode < 500) || connectionFailure
+      ? "retry"
+      : responseCode >= 500 ||
+          ["EAUTH", "EENVELOPE", "ETLS"].includes(code || "")
+        ? "failed"
+        : "uncertain";
+  return new MailDeliveryError(
+    code === "EAUTH"
+      ? "Email authentication failed. Check the SMTP credentials."
+      : code === "EENVELOPE"
+        ? "Email sender or recipient was rejected. Check the mailbox and sender settings."
+        : "Unable to reach or use the mail server. Check the SMTP host, port and TLS settings.",
+    outcome,
+  );
+}
+
+export async function verifySmtp(config: SmtpConfig) {
+  const transport = transportFor(config);
+  try {
+    await transport.verify();
+  } catch (error) {
+    throw smtpError(error);
+  } finally {
+    transport.close();
+  }
+}
+
 export async function sendEmail(
   to: string,
   subject: string,
   text: string,
   html?: string,
 ) {
-  const config = emailConfiguration();
-  if (!config.configured)
-    throw new HttpError(
-      "Configure email delivery in Hostinger: " + config.missing.join(", "),
-      503,
-    );
-  const port = Number(process.env.SMTP_PORT || 465);
-  const transport = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port,
-    secure: port === 465,
-    requireTLS: port !== 465,
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
-    disableFileAccess: true,
-    disableUrlAccess: true,
-    connectionTimeout: 10000,
-    socketTimeout: 15000,
-  });
+  const { config, missing } = await effectiveSmtp();
+  if (!config)
+    throw new HttpError("Configure email delivery: " + missing.join(", "), 503);
+  const transport = transportFor(config);
   try {
     let brandedHtml =
       html || brandedMail(to, subject, subject, text.split("\n\n")).html;
@@ -89,7 +142,9 @@ export async function sendEmail(
       );
     const logo = await readFile(process.cwd() + "/public/logo.jpg");
     const result = await transport.sendMail({
-      from: process.env.SMTP_FROM,
+      from: config.senderName
+        ? { name: config.senderName, address: config.senderEmail }
+        : config.senderEmail,
       to,
       subject,
       text,
@@ -110,16 +165,7 @@ export async function sendEmail(
         503,
       );
   } catch (error) {
-    if (error instanceof HttpError) throw error;
-    const code = (error as { code?: string }).code;
-    throw new HttpError(
-      code === "EAUTH"
-        ? "Email authentication failed. Check SMTP_USER and SMTP_PASSWORD."
-        : code === "EENVELOPE"
-          ? "Email sender or recipient was rejected. Check SMTP_FROM and the mailbox."
-          : "Unable to send email. Check the SMTP host, port, TLS settings and mailbox credentials.",
-      503,
-    );
+    throw smtpError(error);
   } finally {
     transport.close();
   }

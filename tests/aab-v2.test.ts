@@ -345,11 +345,11 @@ test(
       .prepare("UPDATE members SET paid_until='2026-10-31' WHERE id=?")
       .bind(m.id)
       .run();
-    await scheduleDuesReminders("2026-10-24");
-    await scheduleDuesReminders("2026-10-24");
+    await scheduleDuesReminders("2026-11-01");
+    await scheduleDuesReminders("2026-11-01");
     const reminder = await db
       .prepare("SELECT COUNT(*) as total FROM email_jobs WHERE dedupe_key=?")
-      .bind(`dues-reminder:${m.id}:2026-10-31:2026-10-24`)
+      .bind(`dues-reminder-v2:${m.id}:2026-11-01`)
       .first<{ total: number }>();
     assert.equal(reminder?.total, 1);
     const oldTransport = nodemailer.createTransport;
@@ -445,18 +445,42 @@ test(
       (await call("/api/member/state", undefined, switchedCookie)).status,
       200,
     );
+    await db
+      .prepare("UPDATE member_sessions SET expires_at=? WHERE token_hash=?")
+      .bind("2000-01-01T00:00:00.000Z", digest(switchedCookie.split("=")[1]))
+      .run();
+    assert.deepEqual(
+      await (await call("/api/auth/session", undefined, switchedCookie)).json(),
+      { authenticated: false },
+    );
+    assert.equal(
+      (await call("/api/member/state", undefined, switchedCookie)).status,
+      401,
+    );
+    const replacement = await call("/api/member/login", {
+      email,
+      password: "New-member-password-123",
+    });
+    assert.equal(replacement.status, 200);
+    const replacementCookie = replacement.headers
+      .get("set-cookie")!
+      .split(";")[0];
+    assert.equal(
+      (await call("/api/member/state", undefined, replacementCookie)).status,
+      200,
+    );
     const switchToAdmin = await call(
       "/api/auth/login",
       {
         email: process.env.SUPER_ADMIN_EMAIL,
         password: process.env.SUPER_ADMIN_PASSWORD,
       },
-      switchedCookie,
+      replacementCookie,
     );
     assert.equal(switchToAdmin.status, 200);
     assert.equal((await switchToAdmin.json()).role, "SUPER_ADMIN");
     assert.equal(
-      (await call("/api/member/state", undefined, switchedCookie)).status,
+      (await call("/api/member/state", undefined, replacementCookie)).status,
       401,
     );
     for (const path of ["/", "/login"]) {

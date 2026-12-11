@@ -1,5 +1,7 @@
+import { normalizeRegistrationEmail } from "../app/registration-identity";
+import { registrationTransaction } from "./registration-duplicates";
 import { randomBytes } from "node:crypto";
-import { database, transaction } from "./database";
+import { audit, database, transaction } from "./database";
 import { HttpError, validEmail, appOrigin } from "./security";
 import { hashToken, encryptToken, decryptToken } from "../app/lib";
 import { verifyPayment } from "../app/paystack";
@@ -13,9 +15,7 @@ export type ManualEntry = {
 };
 export function validateManualEntry(value: any): ManualEntry {
   const name = String(value?.name || "").trim(),
-    email = String(value?.email || "")
-      .trim()
-      .toLowerCase(),
+    email = normalizeRegistrationEmail(value?.email),
     phone = String(value?.phone || "").trim(),
     amount = String(value?.amount || "").trim(),
     paidDate = String(value?.paidDate || "").trim(),
@@ -102,6 +102,101 @@ export async function reviewManualEntries(values: unknown[]) {
   }
   return entries;
 }
+export async function recordBankSubmission(
+  value: unknown,
+  actor: string,
+  mode: unknown,
+) {
+  if (mode !== "live" && mode !== "test")
+    throw new HttpError("Choose test or live records");
+  const entry = validateManualEntry(value);
+  return registrationTransaction(async (db) => {
+    await checkDuplicate(entry, db);
+    const id = crypto.randomUUID();
+    const result = await db
+      .prepare(
+        `
+      INSERT IGNORE INTO bank_transfer_submissions
+        (id,external_reference,mode,name,email,phone,amount_kobo,reported_date,submitted_by,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        id,
+        entry.externalReference,
+        mode,
+        entry.name,
+        entry.email,
+        entry.phone,
+        Number(entry.amount) * 100,
+        entry.paidDate,
+        actor,
+        new Date().toISOString(),
+      )
+      .run();
+    if (!result.meta.changes)
+      throw new HttpError(
+        "This reference is already awaiting bank approval.",
+        409,
+      );
+    return id;
+  });
+}
+
+async function rejectedSubmission(id: string, db = database()) {
+  return db
+    .prepare(
+      "SELECT id FROM audit_logs WHERE action='manual_payment.rejected' AND target=?",
+    )
+    .bind(id)
+    .first();
+}
+
+export async function reviewBankSubmission(
+  id: unknown,
+  actor: string,
+  mode: unknown,
+  decision: "approve" | "reject",
+) {
+  if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id))
+    throw new HttpError("Invalid bank submission");
+  if (mode !== "test" && mode !== "live")
+    throw new HttpError("Choose test or live records");
+  const query = `SELECT id,approved_payment_id,external_reference AS externalReference,
+      name,email,phone,amount_kobo / 100 AS amount,reported_date AS paidDate
+      FROM bank_transfer_submissions WHERE id=? AND mode=?`;
+  type Submission = ManualEntry & {
+    id: string;
+    approved_payment_id: string | null;
+  };
+  if (decision === "reject") {
+    await registrationTransaction(async (db) => {
+      const submission = await db
+        .prepare(query + " FOR UPDATE")
+        .bind(id, mode)
+        .first<Submission>();
+      if (!submission) throw new HttpError("Bank submission not found", 404);
+      if (submission.approved_payment_id || (await rejectedSubmission(id, db)))
+        throw new HttpError("This bank submission was already reviewed.", 409);
+      await audit(actor, "manual_payment.rejected", id, db);
+    });
+    return {
+      message: "Bank transfer rejected. The original submission was retained.",
+    };
+  }
+  const entry = await database()
+    .prepare(query)
+    .bind(id, mode)
+    .first<Submission>();
+  if (!entry) throw new HttpError("Bank submission not found", 404);
+  return {
+    payments: await approveManualPayments(
+      [{ ...entry, amount: String(Number(entry.amount)) }],
+      actor,
+      mode,
+    ),
+  };
+}
+
 export async function approveManualPayments(
   values: unknown[],
   actor: string,
@@ -111,10 +206,33 @@ export async function approveManualPayments(
     throw new HttpError("Choose test or live records");
   const entries = await reviewManualEntries(values);
   try {
-    return await transaction(async (db) => {
+    return await registrationTransaction(async (db) => {
       const results = [];
       for (const entry of entries) {
         await checkDuplicate(entry, db);
+        const submission = await db
+          .prepare(
+            `SELECT id,email,approved_payment_id FROM bank_transfer_submissions
+          WHERE external_reference=? AND mode=? FOR UPDATE`,
+          )
+          .bind(entry.externalReference, mode)
+          .first<{
+            id: string;
+            email: string;
+            approved_payment_id: string | null;
+          }>();
+        if (submission && (await rejectedSubmission(submission.id, db)))
+          throw new HttpError("This bank submission was rejected.", 409);
+        if (submission?.approved_payment_id)
+          throw new HttpError(
+            "This bank submission was already approved.",
+            409,
+          );
+        if (submission && submission.email !== entry.email)
+          throw new HttpError(
+            "The email must match the recorded bank submission.",
+            409,
+          );
         const id = crypto.randomUUID(),
           reference = "FEDMOGA-MANUAL-" + crypto.randomUUID(),
           token = randomBytes(32).toString("hex"),
@@ -147,6 +265,13 @@ export async function approveManualPayments(
           )
           .bind(id, entry.externalReference, actor, now)
           .run();
+        if (submission)
+          await db
+            .prepare(
+              "UPDATE bank_transfer_submissions SET approved_payment_id=? WHERE id=?",
+            )
+            .bind(id, submission.id)
+            .run();
         await db
           .prepare(
             "INSERT INTO audit_logs(id,actor,action,target,created_at) VALUES(?,?,?,?,?)",

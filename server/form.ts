@@ -1,3 +1,4 @@
+import { normalizeRegistrationEmail } from "../app/registration-identity";
 import { HttpError } from "./security";
 import { type Section, defaultSections } from "../app/form-config";
 export { defaultSections };
@@ -106,7 +107,10 @@ export function validateAnswers(
     clean[f.id] = text;
   }
   if (clean.consent !== true) throw new HttpError("Consent is required");
-  if (String(clean.email).toLowerCase() !== email.toLowerCase())
+  if (
+    normalizeRegistrationEmail(clean.email) !==
+    normalizeRegistrationEmail(email)
+  )
     throw new HttpError("Use the same email address as your payment");
   return clean;
 }

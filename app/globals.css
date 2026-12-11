@@ -733,3 +733,147 @@ input[readonly] {
     min-width: 0;
   }
 }
+
+.record-dialog {
+  box-sizing: border-box;
+  width: min(860px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.record-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.record-dialog-header {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.record-dialog-header h2 {
+  margin: 0;
+}
+.record-section,
+.record-history-entry {
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+  padding-top: 12px;
+}
+.record-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px 18px;
+  margin: 12px 0;
+}
+.record-fields dt {
+  font-weight: 700;
+}
+.record-fields dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.record-renewals {
+  overflow-wrap: anywhere;
+}
+
+.duplicate-pair {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.duplicate-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 16px;
+}
+.duplicate-pair form {
+  align-items: end;
+}
+.duplicate-pair form label,
+.duplicate-pair form select {
+  margin: 0;
+}
+
+.membership-filters {
+  margin-block: 12px;
+}
+.membership-cohorts .primary,
+.membership-filters .primary {
+  margin-top: 0;
+}
+.membership-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 4px 12px;
+}
+.membership-paging {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-block: 12px;
+}
+.membership-paging label {
+  margin: 0;
+}
+.membership-table td {
+  overflow-wrap: anywhere;
+}
+th.serial-number,
+td.serial-number {
+  min-width: 6rem;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+.membership-table td[data-label="Expiry"],
+.membership-table td[data-label="Action"] button {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .membership-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .membership-table,
+  .membership-table tbody,
+  .membership-table tr {
+    display: block;
+  }
+  .membership-table tr {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin-block: 8px;
+    padding: 8px;
+  }
+  .membership-table td {
+    display: block;
+    padding: 6px 8px;
+  }
+  .membership-table td::before {
+    display: block;
+    content: attr(data-label);
+    font-weight: 700;
+  }
+  .membership-table td:last-child {
+    border-bottom: 0;
+  }
+}
+
+.smtp-admin {
+  grid-column: 1 / -1;
+}
+.smtp-admin fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.smtp-admin legend {
+  font-weight: 700;
+}

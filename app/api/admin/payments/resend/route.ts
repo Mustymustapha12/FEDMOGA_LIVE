@@ -1,3 +1,4 @@
+import { emailConfiguration } from "../../../../../server/email";
 import { database, errorResponse, requireAdmin } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
 import { sendContinuation } from "../../../../../server/email";
@@ -8,14 +9,9 @@ export async function POST(req: Request) {
     const admin = await requireAdmin(),
       { id } = await readJson(req);
     if (typeof id !== "string") throw new HttpError("Invalid payment");
-    if (
-      !process.env.SMTP_HOST ||
-      !process.env.SMTP_USER ||
-      !process.env.SMTP_PASSWORD ||
-      !process.env.SMTP_FROM
-    )
+    if (!(await emailConfiguration()).configured)
       throw new HttpError(
-        "Configure SMTP email delivery in Hostinger first",
+        "Configure SMTP email delivery in Registration & Payment Settings first",
         503,
       );
     const p = await database()

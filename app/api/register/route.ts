@@ -3,7 +3,10 @@ import { emailConfiguration } from "../../../server/email";
 import { createMemberForRegistration } from "../../../server/members";
 import { errorResponse, setting, hashToken } from "../../lib";
 import { readJson, HttpError } from "../../../server/security";
-import { transaction } from "../../../server/database";
+import {
+  assertRegistrationAvailable,
+  registrationTransaction,
+} from "../../../server/registration-duplicates";
 import { defaultSections, validateAnswers } from "../../../server/form";
 export async function POST(req: Request) {
   try {
@@ -16,7 +19,7 @@ export async function POST(req: Request) {
       throw new HttpError("A verified payment link is required", 403);
     const raw = await setting("form"),
       sections = raw ? JSON.parse(raw).sections : defaultSections;
-    const result = await transaction(async (db) => {
+    const result = await registrationTransaction(async (db) => {
       const p = await db
         .prepare(
           "SELECT id,full_name,phone,email,completed,token_hash,token_expires_at,status,mode FROM payments WHERE id=? FOR UPDATE",
@@ -67,6 +70,16 @@ export async function POST(req: Request) {
           new Date().getUTCFullYear() +
           "-" +
           crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
+      await assertRegistrationAvailable(
+        db,
+        p.mode,
+        {
+          name: p.full_name,
+          email: p.email,
+          phone: p.phone,
+        },
+        p.id,
+      );
       await db
         .prepare(
           "INSERT INTO registrations(id,payment_id,number,answers,created_at) VALUES(?,?,?,?,?)",
@@ -88,7 +101,7 @@ export async function POST(req: Request) {
         .run();
       return { id, number };
     });
-    if (emailConfiguration().configured) {
+    if ((await emailConfiguration()).configured) {
       try {
         await processMailJobs(1);
       } catch {

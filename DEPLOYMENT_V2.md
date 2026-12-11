@@ -1,3 +1,5 @@
+> Historical V2 notes. For the current release use the [deployment guide](docs/DEPLOYMENT_GUIDE.md) and [production release checklist](docs/PRODUCTION_RELEASE_CHECKLIST.md).
+
 # FEDMOGA V2 deployment and migration
 
 ## Calendar rules

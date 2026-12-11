@@ -1,3 +1,4 @@
+import { emailConfiguration } from "../../../server/email";
 import { setting, errorResponse } from "../../lib";
 import { defaultSections } from "../../../server/form";
 export const dynamic = "force-dynamic";
@@ -21,10 +22,7 @@ export async function GET() {
           (mode === "test" ||
             (mode === "live" &&
               process.env.ALLOW_LIVE_PAYMENTS === "true" &&
-              !!process.env.SMTP_HOST &&
-              !!process.env.SMTP_USER &&
-              !!process.env.SMTP_PASSWORD &&
-              !!process.env.SMTP_FROM)),
+              (await emailConfiguration()).configured)),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

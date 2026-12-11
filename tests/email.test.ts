@@ -12,9 +12,11 @@ test("SMTP: missing settings, authentication errors and accepted messages", asyn
   ];
   const original = nodemailer.createTransport;
   const saved = names.map((name) => process.env[name]);
+  const databaseName = process.env.DB_NAME;
+  delete process.env.DB_NAME; // Exercise legacy environment-only SMTP without a database connection.
   try {
     names.forEach((name) => delete process.env[name]);
-    assert.equal(emailConfiguration().configured, false);
+    assert.equal((await emailConfiguration()).configured, false);
     await assert.rejects(
       sendEmail("test@example.com", "test", "test"),
       /SMTP_HOST/,
@@ -46,6 +48,7 @@ test("SMTP: missing settings, authentication errors and accepted messages", asyn
     await sendEmail("test@example.com", "test", "test");
   } finally {
     nodemailer.createTransport = original;
+    if (databaseName !== undefined) process.env.DB_NAME = databaseName;
     names.forEach((name, i) => {
       if (saved[i] === undefined) delete process.env[name];
       else process.env[name] = saved[i];

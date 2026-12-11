@@ -9,7 +9,7 @@ export async function POST(req: Request) {
     if (body.retryFailed === true) {
       await database()
         .prepare(
-          "UPDATE email_jobs SET status='PENDING',attempts=0,available_at=?,locked_until=NULL WHERE status='FAILED'",
+          "UPDATE email_jobs SET status='PENDING',attempts=0,available_at=?,locked_until=NULL WHERE status='FAILED' AND dedupe_key NOT LIKE 'dues-reminder-v2:%'",
         )
         .bind(new Date().toISOString())
         .run();

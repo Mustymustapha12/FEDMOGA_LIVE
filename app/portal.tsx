@@ -2,10 +2,22 @@
 import { useEffect, useState } from "react";
 import ManualPayments from "./manual-payments";
 import MembershipAdmin from "./membership-admin";
+import MemberManagement, { type MemberCohort } from "./member-management";
 import AdminDashboard from "./dashboard";
 import PublicHeader from "./public-header";
 import AdminNavigation from "./admin-navigation";
+import MemberAccounts, { DeactivateAccountButton } from "./account-management";
+import SmtpAdmin from "./smtp-admin";
 import MemberReport from "./member-report";
+import { reportSequence } from "./report-data";
+import { MemberView, RegistrationView } from "./admin-record-view";
+import AdminReports from "./admin-reports";
+import { DuesReminderButton } from "./dues-reminders";
+import DuplicateReviewPanel from "./duplicate-review";
+import {
+  normalizeRegistrationEmail,
+  normalizeRegistrationPhone,
+} from "./registration-identity";
 type Field = { id: string; label: string; type: string; required: boolean };
 type Section = { title: string; fields: Field[] };
 type Payment = {
@@ -55,7 +67,6 @@ type State = {
   liveSecretSaved: boolean;
   paystackMode: string;
   liveAllowed: boolean;
-  emailDelivery?: { configured: boolean; missing: string[] };
 };
 import { defaultSections as defaults } from "./form-config";
 const money = (v: number) => "₦" + Number(v).toLocaleString("en-NG");
@@ -83,13 +94,19 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     [paymentId, setPaymentId] = useState(""),
     [registrationNumber, setRegistrationNumber] = useState(""),
     [state, setState] = useState<State | null>(null),
-    [selected, setSelected] = useState<Registration | null>(null),
+    [recordKey, setRecordKey] = useState<
+      { registrationId: string } | { paymentId: string } | null
+    >(null),
     [notice, updateNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [mode, setMode] = useState("test"),
     [checkoutReady, setCheckoutReady] = useState(false),
     [continuationToken, setContinuationToken] = useState(""),
     [loginState, setLoginState] = useState("");
+  const [reportMember, setReportMember] = useState<string | null>(null);
+  const [memberCohort, setMemberCohort] = useState<MemberCohort>("all");
+  const [adminOrder, setAdminOrder] = useState("asc");
+  const [duplicateReviewOpen, setDuplicateReviewOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState<
     "danger" | "success" | "warning" | "info"
   >("info");
@@ -207,10 +224,20 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     try {
       if (!checkoutReady)
         throw Error("Checkout is not configured. Please contact FEDMOGA.");
-      const result = await api("/api/paystack/initialize", payer);
+      const email = normalizeRegistrationEmail(payer.email);
+      const phone = payer.phone.trim();
+      if (!normalizeRegistrationPhone(phone))
+        throw Error(
+          "Enter a valid telephone number, including the area or country code.",
+        );
+      const result = await api("/api/paystack/initialize", {
+        ...payer,
+        email,
+        phone,
+      });
       sessionStorage.setItem(
         "fedmogaCheckout",
-        JSON.stringify({ email: payer.email, reference: result.reference }),
+        JSON.stringify({ email, reference: result.reference }),
       );
       window.location.assign(result.authorizationUrl);
     } catch (e) {
@@ -424,10 +451,10 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
         {adminPage && state && (
           <AdminNavigation
             tab={tab}
-            superAdmin={state.admin.role === "SUPER_ADMIN"}
             onSelect={(key) => {
               setTab(key);
-              setSelected(null);
+              if (key === "memberships") setMemberCohort("all");
+              setRecordKey(null);
               setNotice("");
             }}
             onSignOut={signOut}
@@ -535,6 +562,8 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                     id="payer-phone"
                     required
                     type="tel"
+                    maxLength={30}
+                    autoComplete="tel"
                     value={payer.phone}
                     onChange={(e) =>
                       setPayer({ ...payer, phone: e.target.value })
@@ -561,10 +590,22 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                     Already paid? Verify and continue registration
                   </summary>
                   <form onSubmit={recover}>
-                    <label>Payment email</label>
-                    <input name="email" type="email" required />
-                    <label>Paystack reference</label>
-                    <input name="reference" required placeholder="FEDMOGA-…" />
+                    <label htmlFor="recover-email">Payment email</label>
+                    <input
+                      id="recover-email"
+                      name="email"
+                      type="email"
+                      required
+                    />
+                    <label htmlFor="recover-reference">
+                      Paystack reference
+                    </label>
+                    <input
+                      id="recover-reference"
+                      name="reference"
+                      required
+                      placeholder="FEDMOGA-…"
+                    />
                     <button className="secondary" disabled={busy}>
                       {busy ? "Verifying…" : "Verify payment and register"}
                     </button>
@@ -579,7 +620,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                 1 Payment → <b>2 Registration</b> → 3 Complete
               </div>
               <h1>Complete your registration</h1>
-              <p className="success">Verified payment: {paymentId}</p>
+              <p className="success">Payment verified</p>
               <p id="payment-identity-note">
                 Your name, email and phone are taken from your verified payment
                 and cannot be edited here.
@@ -707,194 +748,168 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         <AdminDashboard />
                       </>
                     )}
-                    {tab === "reports" && (
-                      <MembershipAdmin
-                        superAdmin={state.admin.role === "SUPER_ADMIN"}
-                        reportsOnly
-                        onNotice={setNotice}
+                    {(tab === "registrationReports" || tab === "payments") && (
+                      <div
+                        className="button-row"
+                        aria-label="Registration reports"
+                      >
+                        <button
+                          className="secondary"
+                          aria-pressed={tab === "registrationReports"}
+                          onClick={() => setTab("registrationReports")}
+                        >
+                          Registration reports
+                        </button>
+                        <button
+                          className="secondary"
+                          aria-pressed={tab === "payments"}
+                          onClick={() => setTab("payments")}
+                        >
+                          Payment history
+                        </button>
+                      </div>
+                    )}
+                    {[
+                      "reports",
+                      "registrationReports",
+                      "payments",
+                      "registrations",
+                      "incomplete",
+                    ].includes(tab) && (
+                      <AdminReports
+                        key={tab}
+                        kind={
+                          tab === "reports"
+                            ? "members"
+                            : tab === "payments"
+                              ? "payments"
+                              : "registrations"
+                        }
+                        mode={state.paystackMode}
+                        workspace={
+                          tab === "registrations"
+                            ? "all"
+                            : tab === "incomplete"
+                              ? "incomplete"
+                              : undefined
+                        }
+                        onManual={() => setTab("manual")}
+                        onRegistration={setRecordKey}
+                        onMember={setReportMember}
+                        onDelete={
+                          state.admin.role === "SUPER_ADMIN"
+                            ? async (id) => {
+                                const confirmation = window.prompt(
+                                  "This permanently deletes the selected practice payment and its registration. Type DELETE MANUAL TEST ENTRY to confirm.",
+                                );
+                                if (confirmation !== "DELETE MANUAL TEST ENTRY")
+                                  return false;
+                                try {
+                                  const result = await api(
+                                    "/api/admin/payments/delete-manual-test",
+                                    { id, confirmation },
+                                  );
+                                  await refresh();
+                                  setNotice(result.message);
+                                  return true;
+                                } catch (error) {
+                                  setNotice(String(error));
+                                  return false;
+                                }
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
+                    {reportMember && (
+                      <MemberView
+                        key={reportMember}
+                        id={reportMember}
+                        form={form}
+                        revision={0}
+                        onClose={() => setReportMember(null)}
+                        actions={(member) => (
+                          <DuesReminderButton
+                            target={{ memberId: member.id }}
+                          />
+                        )}
                       />
                     )}
                     {tab === "membershipSettings" && (
                       <MembershipAdmin
                         key="membership-settings"
                         superAdmin={state.admin.role === "SUPER_ADMIN"}
-                        settingsOnly
+                        section="settings"
                         onNotice={setNotice}
                       />
                     )}
                     {tab === "registrationReports" && (
-                      <MemberReport
-                        rows={state.registrations}
-                        title="Registration reports & export"
-                      />
+                      <details className="card">
+                        <summary>Submitted form reports and export</summary>
+                        <MemberReport
+                          rows={state.registrations}
+                          title="Submitted registration forms"
+                          onView={(r) => setRecordKey({ registrationId: r.id })}
+                        />
+                      </details>
                     )}
                     {tab === "registrations" && (
                       <>
-                        <div className="toolbar">
-                          <h2>Registrations</h2>
-                          <span className="pill">
-                            {state.registrations.length} records
-                          </span>
-                        </div>
-                        <MemberReport
-                          rows={state.registrations}
-                          title="Registrations report"
-                          onView={(r) => setSelected(r as Registration)}
-                        />
-                        {selected && (
-                          <div className="card" style={{ marginTop: 18 }}>
-                            <div className="toolbar">
-                              <h2>Registration {selected.number}</h2>
-                              {state.admin.role === "SUPER_ADMIN" &&
-                                selected.mode === "test" && (
-                                  <button
-                                    className="secondary"
-                                    onClick={async () => {
-                                      if (
-                                        !window.confirm(
-                                          "Permanently delete this test registration and its payment?",
-                                        )
-                                      )
-                                        return;
-                                      try {
-                                        const result = await api(
-                                          "/api/admin/test-data/clear",
-                                          {
-                                            confirmation: "DELETE TEST DATA",
-                                            registrationId: selected.id,
-                                          },
-                                        );
-                                        setSelected(null);
-                                        await refresh();
-                                        setNotice(result.message);
-                                      } catch (e) {
-                                        setNotice(
-                                          "Error: " + (e as Error).message,
-                                        );
-                                      }
-                                    }}
-                                  >
-                                    Delete test entry
-                                  </button>
-                                )}
-
-                              <button
-                                className="secondary"
-                                onClick={() => setSelected(null)}
-                              >
-                                Close
-                              </button>
-                            </div>
-                            <p>
-                              Payment reference: {selected.paymentId} · Amount:{" "}
-                              {money(selected.amount)}
-                            </p>
-                            <dl className="detail">
-                              {Object.entries(
-                                JSON.parse(selected.answers) as Record<
-                                  string,
-                                  string | boolean
-                                >,
-                              ).map(([key, value]) => (
-                                <div key={key} style={{ display: "contents" }}>
-                                  <dt>
-                                    {form
-                                      .flatMap((s) => s.fields)
-                                      .find((f) => f.id === key)?.label || key}
-                                  </dt>
-                                  <dd>
-                                    {typeof value === "boolean"
-                                      ? value
-                                        ? "Yes"
-                                        : "No"
-                                      : String(value)}
-                                  </dd>
-                                </div>
-                              ))}
-                            </dl>
-                          </div>
+                        <button
+                          className="secondary"
+                          aria-expanded={duplicateReviewOpen}
+                          onClick={() =>
+                            setDuplicateReviewOpen((open) => !open)
+                          }
+                        >
+                          {duplicateReviewOpen
+                            ? "Close duplicate review"
+                            : "Review possible duplicates"}
+                        </button>
+                        {duplicateReviewOpen && (
+                          <DuplicateReviewPanel
+                            initialMode={state.paystackMode}
+                            onView={setRecordKey}
+                          />
                         )}
                       </>
                     )}
-                    {tab === "incomplete" && (
-                      <>
-                        <h2>Paid · registration incomplete</h2>
-                        <div className="table-wrap">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Name</th>
-                                <th>Email</th>
-                                <th>Reference</th>
-                                <th>Amount</th>
-                                <th>Action</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {state.payments
-                                .filter(
-                                  (p) => p.status === "SUCCESS" && !p.completed,
-                                )
-                                .map((p) => (
-                                  <tr key={p.id}>
-                                    <td>{p.name}</td>
-                                    <td>{p.email}</td>
-                                    <td>{p.reference}</td>
-                                    <td>{money(p.amount)}</td>
-                                    <td>
-                                      <button
-                                        className="secondary"
-                                        onClick={async () => {
-                                          try {
-                                            await api(
-                                              "/api/admin/payments/resend",
-                                              { id: p.id },
-                                            );
-                                            setNotice(
-                                              "Registration link emailed",
-                                            );
-                                          } catch (e) {
-                                            setNotice(String(e));
-                                          }
-                                        }}
-                                      >
-                                        Email registration link
-                                      </button>
-                                      <button
-                                        className="secondary"
-                                        onClick={async () => {
-                                          try {
-                                            const result = await api(
-                                              "/api/admin/payments/link",
-                                              { id: p.id },
-                                            );
-                                            await navigator.clipboard.writeText(
-                                              result.registrationUrl,
-                                            );
-                                            setNotice(
-                                              "Registration link copied",
-                                            );
-                                          } catch (error) {
-                                            setNotice(String(error));
-                                          }
-                                        }}
-                                      >
-                                        Copy registration link
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </>
+                    {recordKey && (
+                      <RegistrationView
+                        key={Object.values(recordKey)[0]}
+                        recordKey={recordKey}
+                        form={form}
+                        onClose={() => setRecordKey(null)}
+                        onDelete={
+                          state.admin.role === "SUPER_ADMIN"
+                            ? async (id) => {
+                                const result = await api(
+                                  "/api/admin/test-data/clear",
+                                  {
+                                    confirmation: "DELETE TEST DATA",
+                                    registrationId: id,
+                                  },
+                                );
+                                setRecordKey(null);
+                                await refresh();
+                                setNotice(result.message);
+                              }
+                            : undefined
+                        }
+                      />
                     )}
-                    {(tab === "memberships" || tab === "abandoned") && (
-                      <MembershipAdmin
-                        key={tab}
+                    {(tab === "memberships" || tab === "duesRenewals") && (
+                      <MemberManagement
+                        key={tab + memberCohort}
+                        section={tab === "memberships" ? "members" : "renewals"}
+                        initialCohort={memberCohort}
+                        form={form}
                         superAdmin={state.admin.role === "SUPER_ADMIN"}
-                        pendingOnly={tab === "abandoned"}
-                        onNotice={setNotice}
+                        openMembers={(cohort) => {
+                          setMemberCohort(cohort);
+                          setTab("memberships");
+                        }}
+                        openSettings={() => setTab("membershipSettings")}
                       />
                     )}
                     {tab === "manual" && (
@@ -903,89 +918,8 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         defaultMode={state.paystackMode}
                         onNotice={setNotice}
                         onRefresh={refresh}
+                        onRegistration={setRecordKey}
                       />
-                    )}
-                    {tab === "payments" && (
-                      <>
-                        <h2>Payments</h2>
-                        <div className="table-wrap">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Reference</th>
-                                <th>Name</th>
-                                <th>Email</th>
-                                <th>Phone</th>
-                                <th>Source / original reference</th>
-                                <th>Amount</th>
-                                <th>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {state.payments.map((p) => (
-                                <tr key={p.id}>
-                                  <td>{p.reference}</td>
-                                  <td>{p.name}</td>
-                                  <td>{p.email}</td>
-                                  <td>{p.phone}</td>
-                                  <td>
-                                    {p.source}
-                                    {p.externalReference && (
-                                      <>
-                                        <br />
-                                        {p.externalReference}
-                                        <br />
-                                        <small>
-                                          Approved by {p.approvedBy} ·{" "}
-                                          {p.paidAt?.slice(0, 10)}
-                                        </small>
-                                        {state.admin.role === "SUPER_ADMIN" && (
-                                          <>
-                                            <br />
-                                            <button
-                                              className="secondary"
-                                              onClick={async () => {
-                                                const confirmation =
-                                                  window.prompt(
-                                                    `Only delete this if it was a practice entry. This permanently deletes ${p.name}'s manual payment and any registration. Its stored mode is ${p.mode.toUpperCase()}. Type DELETE MANUAL TEST ENTRY to confirm.`,
-                                                  );
-                                                if (
-                                                  confirmation !==
-                                                  "DELETE MANUAL TEST ENTRY"
-                                                )
-                                                  return;
-                                                try {
-                                                  const result = await api(
-                                                    "/api/admin/payments/delete-manual-test",
-                                                    { id: p.id, confirmation },
-                                                  );
-                                                  setSelected(null);
-                                                  await refresh();
-                                                  setNotice(result.message);
-                                                } catch (error) {
-                                                  setNotice(String(error));
-                                                }
-                                              }}
-                                            >
-                                              Delete manual test entry
-                                            </button>
-                                          </>
-                                        )}
-                                      </>
-                                    )}
-                                  </td>
-                                  <td>{money(p.amount)}</td>
-                                  <td>
-                                    <span className="pill">
-                                      {p.status} ({p.mode})
-                                    </span>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </>
                     )}
                     {tab === "settings" && (
                       <div
@@ -997,41 +931,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                       >
                         {state.admin.role === "SUPER_ADMIN" && (
                           <>
-                            <div className="card">
-                              <h2>Email delivery</h2>
-                              <p>
-                                {state.emailDelivery?.configured
-                                  ? "SMTP settings are present. Send a test email to verify them."
-                                  : "Missing environment variables: " +
-                                    state.emailDelivery?.missing.join(", ")}
-                              </p>
-                              <p>
-                                Configure SMTP_HOST, SMTP_PORT, SMTP_USER,
-                                SMTP_PASSWORD and SMTP_FROM in Hostinger, then
-                                redeploy. Use your email mailbox password.
-                              </p>
-                              <button
-                                onClick={async (e) => {
-                                  const button = e.currentTarget;
-                                  button.disabled = true;
-                                  try {
-                                    const result = await api(
-                                      "/api/admin/email/test",
-                                      {},
-                                    );
-                                    setNotice(result.message);
-                                  } catch (error) {
-                                    setNotice(
-                                      "Error: " + (error as Error).message,
-                                    );
-                                  } finally {
-                                    button.disabled = false;
-                                  }
-                                }}
-                              >
-                                Send test email to my account
-                              </button>
-                            </div>
+                            <SmtpAdmin />
                             <form
                               className="card"
                               onSubmit={async (e) => {
@@ -1050,7 +950,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                       confirmation: values.get("confirmation"),
                                     },
                                   );
-                                  setSelected(null);
+                                  setRecordKey(null);
                                   await refresh();
                                   setNotice(result.message);
                                 } catch (error) {
@@ -1183,6 +1083,9 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         )}
                       </div>
                     )}
+                    {tab === "users" && (
+                      <MemberAccounts actorEmail={state.admin.email} />
+                    )}
                     {tab === "users" && state.admin.role === "SUPER_ADMIN" && (
                       <>
                         <div className="card">
@@ -1254,10 +1157,25 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                           />
                           <button className="primary">Reset password</button>
                         </form>
+                        <label>
+                          Sort order
+                          <select
+                            value={adminOrder}
+                            onChange={(event) =>
+                              setAdminOrder(event.target.value)
+                            }
+                          >
+                            <option value="asc">Ascending</option>
+                            <option value="desc">Descending</option>
+                          </select>
+                        </label>
                         <div className="table-wrap" style={{ marginTop: 20 }}>
                           <table>
                             <thead>
                               <tr>
+                                <th className="serial-number" scope="col">
+                                  S/N
+                                </th>
                                 <th>Email</th>
                                 <th>Role</th>
                                 <th>Status</th>
@@ -1265,13 +1183,24 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                               </tr>
                             </thead>
                             <tbody>
-                              {state.admins.map((a) => (
+                              {(adminOrder === "asc"
+                                ? state.admins
+                                : [...state.admins].reverse()
+                              ).map((a, index) => (
                                 <tr key={a.id}>
+                                  <td className="serial-number">
+                                    {reportSequence(
+                                      index,
+                                      state.admins.length,
+                                      adminOrder,
+                                    )}
+                                  </td>
                                   <td>{a.email}</td>
                                   <td>{a.role}</td>
                                   <td>{a.active ? "Active" : "Inactive"}</td>
                                   <td className="button-row">
                                     <button
+                                      disabled={a.id === state.admin.id}
                                       className="secondary"
                                       onClick={() =>
                                         changeAdmin(
@@ -1285,14 +1214,36 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                     >
                                       Change role
                                     </button>
-                                    <button
-                                      className="secondary"
-                                      onClick={() =>
-                                        changeAdmin(a, a.role, !a.active)
-                                      }
-                                    >
-                                      {a.active ? "Deactivate" : "Activate"}
-                                    </button>
+                                    {a.id !== state.admin.id &&
+                                      (a.active ? (
+                                        <DeactivateAccountButton
+                                          id={a.id}
+                                          email={a.email}
+                                          role={
+                                            a.role === "SUPER_ADMIN"
+                                              ? "Super Admin"
+                                              : "Admin"
+                                          }
+                                          type="admin"
+                                          onSuccess={() => {
+                                            setNotice(
+                                              a.email + " was deactivated.",
+                                            );
+                                            void refresh().catch((error) =>
+                                              setNotice(String(error)),
+                                            );
+                                          }}
+                                        />
+                                      ) : (
+                                        <button
+                                          className="secondary"
+                                          onClick={() =>
+                                            changeAdmin(a, a.role, true)
+                                          }
+                                        >
+                                          Activate
+                                        </button>
+                                      ))}
                                   </td>
                                 </tr>
                               ))}

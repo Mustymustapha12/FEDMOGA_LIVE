@@ -29,7 +29,7 @@ export async function GET() {
       admin.role === "SUPER_ADMIN"
         ? db
             .prepare(
-              "SELECT id,email,role,active,created_at as createdAt FROM admins ORDER BY created_at",
+              "SELECT id,email,role,active,created_at as createdAt FROM admins ORDER BY created_at,id",
             )
             .all()
         : Promise.resolve({ results: [] }),
@@ -44,7 +44,7 @@ export async function GET() {
       {
         admin,
         emailDelivery:
-          admin.role === "SUPER_ADMIN" ? emailConfiguration() : undefined,
+          admin.role === "SUPER_ADMIN" ? await emailConfiguration() : undefined,
         payments: payments.results,
         registrations: registrations.results,
         admins: admins.results,

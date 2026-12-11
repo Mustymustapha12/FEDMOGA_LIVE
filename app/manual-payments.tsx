@@ -1,5 +1,8 @@
 "use client";
 import { useState } from "react";
+import AdminReports, { type ReportRecord } from "./admin-reports";
+import { naira } from "./membership-display";
+import { RecordDialog, RecordFields } from "./admin-record-view";
 type Entry = {
   name: string;
   email: string;
@@ -28,11 +31,15 @@ export default function ManualPayments({
   defaultMode,
   onNotice,
   onRefresh,
+  onRegistration,
 }: {
   superAdmin: boolean;
   defaultMode: string;
   onNotice: (message: string) => void;
   onRefresh: () => Promise<void>;
+  onRegistration: (
+    id: { registrationId: string } | { paymentId: string },
+  ) => void;
 }) {
   const [mode, setMode] = useState(defaultMode === "test" ? "test" : "live"),
     [busy, setBusy] = useState(false),
@@ -40,6 +47,36 @@ export default function ManualPayments({
     [preview, setPreview] = useState<Entry[]>([]),
     [approved, setApproved] = useState<Approved[]>([]),
     [confirmed, setConfirmed] = useState(false);
+  const [bankRecord, setBankRecord] = useState<ReportRecord | null>(null);
+  const [bankConfirmed, setBankConfirmed] = useState(false);
+  const [bankError, setBankError] = useState("");
+  const [ledgerVersion, setLedgerVersion] = useState(0);
+  async function decide(action: "approve-bank" | "reject-bank") {
+    if (!bankRecord || !bankConfirmed || busy) return;
+    setBusy(true);
+    setBankError("");
+    try {
+      const result = await post("/api/admin/payments/manual", {
+        action,
+        mode,
+        id: bankRecord.rowKey.slice("intake:".length),
+        confirmed: true,
+      });
+      if (result.payments) setApproved(result.payments);
+      setBankRecord(null);
+      setLedgerVersion((version) => version + 1);
+      onNotice(
+        result.message ||
+          "Payment approved. The private registration link is ready below.",
+      );
+      await onRefresh();
+    } catch (error) {
+      setBankError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const [viewedEntry, setViewedEntry] = useState<Entry | null>(null);
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const element = e.currentTarget,
@@ -54,14 +91,23 @@ export default function ManualPayments({
         paidDate: f.get("paidDate"),
         externalReference: f.get("externalReference"),
       };
+      const submitter = (e.nativeEvent as SubmitEvent).submitter;
+      const awaiting =
+        submitter instanceof HTMLButtonElement &&
+        submitter.value === "submit-bank";
       const result = await post("/api/admin/payments/manual", {
-        action: "single",
+        action: awaiting ? "submit-bank" : "single",
         entry,
         mode,
         confirmed: f.get("confirmed") === "on",
       });
-      setApproved(result.payments);
       element.reset();
+      setLedgerVersion((version) => version + 1);
+      if (awaiting) {
+        onNotice(result.message);
+        return;
+      }
+      setApproved(result.payments);
       await onRefresh();
       onNotice(
         "Payment approved. Share the private registration link below. No new payment is required.",
@@ -107,6 +153,7 @@ export default function ManualPayments({
         confirmed,
       });
       setApproved(result.payments);
+      setLedgerVersion((version) => version + 1);
       setPreview([]);
       setCsv("");
       setConfirmed(false);
@@ -120,7 +167,7 @@ export default function ManualPayments({
   }
   return (
     <>
-      <h2>Already paid / Manual payment</h2>
+      <h2>Previous Payments to Approve</h2>
       <p>
         Check the association’s bank or Paystack records before approving.
         Approval creates registration access; it does not charge the member or
@@ -140,6 +187,77 @@ export default function ManualPayments({
           <option value="test">Test — practice records only</option>
         </select>
       </label>
+      <AdminReports
+        key={mode + ":" + ledgerVersion}
+        kind="registrations"
+        mode={mode}
+        workspace="bank"
+        onRegistration={onRegistration}
+        onMember={() => {}}
+        onBankRecord={(record) => {
+          setBankConfirmed(false);
+          setBankError("");
+          setBankRecord(record);
+        }}
+      />
+      {bankRecord && (
+        <RecordDialog
+          title="Bank transfer submission"
+          onClose={() => {
+            if (!busy) setBankRecord(null);
+          }}
+        >
+          <RecordFields
+            fields={[
+              ["Name", bankRecord.name],
+              ["Email", bankRecord.email],
+              ["Phone", bankRecord.phone],
+              ["Bank reference", bankRecord.reference],
+              ["Reported date", bankRecord.reportedDate],
+              ["Amount", naira(Number(bankRecord.amountKobo) / 100)],
+              ["Submitted by", bankRecord.submittedBy],
+              [
+                "Status",
+                bankRecord.status === "REJECTED"
+                  ? "Rejected"
+                  : "Awaiting bank approval",
+              ],
+              ["Rejected by", bankRecord.rejectedBy],
+              ["Rejected on", bankRecord.rejectedAt],
+            ]}
+          />
+          {bankRecord.status === "AWAITING_APPROVAL" && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={bankConfirmed}
+                  disabled={busy}
+                  onChange={(event) => setBankConfirmed(event.target.checked)}
+                />
+                I checked this reference and amount against the bank records.
+              </label>
+              <div className="button-row">
+                <button
+                  className="primary"
+                  disabled={!bankConfirmed || busy}
+                  onClick={() => void decide("approve-bank")}
+                >
+                  Approve transfer
+                </button>
+                <button
+                  className="secondary"
+                  disabled={!bankConfirmed || busy}
+                  onClick={() => void decide("reject-bank")}
+                >
+                  Reject transfer
+                </button>
+              </div>
+            </>
+          )}
+          {bankError && <p role="alert">{bankError}</p>}
+        </RecordDialog>
+      )}
       {mode === "test" && (
         <p className="notice">
           Test records and their registrations can be permanently removed with
@@ -201,14 +319,19 @@ export default function ManualPayments({
           </label>
         </div>
         <label>
-          <input type="checkbox" name="confirmed" required /> I checked the bank
-          or Paystack records and confirm this payment was received.
+          <input type="checkbox" name="confirmed" /> I checked the bank or
+          Paystack records and confirm this payment was received.
         </label>
-        <button disabled={busy}>
-          {busy
-            ? "Please wait…"
-            : "Approve payment and create registration link"}
-        </button>
+        <div className="button-row">
+          <button disabled={busy} className="secondary">
+            {busy
+              ? "Please wait…"
+              : "Approve payment and create registration link"}
+          </button>
+          <button disabled={busy} className="secondary" value="submit-bank">
+            Record transfer awaiting approval
+          </button>
+        </div>
       </form>
       {superAdmin && (
         <section className="card" style={{ marginTop: 20 }}>
@@ -285,6 +408,7 @@ export default function ManualPayments({
                       <th>Paid (₦)</th>
                       <th>Date</th>
                       <th>Original reference</th>
+                      <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -296,6 +420,14 @@ export default function ManualPayments({
                         <td>{Number(entry.amount).toLocaleString()}</td>
                         <td>{entry.paidDate}</td>
                         <td>{entry.externalReference}</td>
+                        <td>
+                          <button
+                            className="secondary"
+                            onClick={() => setViewedEntry(entry)}
+                          >
+                            View entry
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -316,6 +448,31 @@ export default function ManualPayments({
             </>
           )}
         </section>
+      )}
+      {viewedEntry && (
+        <RecordDialog
+          title="Bank-transfer preview"
+          onClose={() => setViewedEntry(null)}
+        >
+          <RecordFields
+            fields={[
+              ["Full name", viewedEntry.name],
+              ["Email", viewedEntry.email],
+              ["Phone", viewedEntry.phone],
+              ["Bank / payment reference", viewedEntry.externalReference],
+              [
+                "Reported amount",
+                "₦" + Number(viewedEntry.amount).toLocaleString("en-NG"),
+              ],
+              ["Reported payment date", viewedEntry.paidDate],
+              ["Payment status", "Awaiting manual approval"],
+            ]}
+          />
+          <p>
+            This preview is unsaved. Review the external payment record before
+            approving.
+          </p>
+        </RecordDialog>
       )}
       {approved.length > 0 && (
         <section className="card" style={{ marginTop: 20 }}>
