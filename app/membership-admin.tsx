@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import MemberReport from "./member-report";
+import { MemberView, RegistrationView } from "./admin-record-view";
+import { defaultSections } from "./form-config";
 const money = (n: number) => "₦" + Number(n).toLocaleString("en-NG");
 async function api(path: string, body?: unknown) {
   const r = await fetch(
@@ -41,15 +43,24 @@ export default function MembershipAdmin({
   reportsOnly = false,
   settingsOnly = false,
   onNotice,
+  form = defaultSections,
 }: {
   superAdmin: boolean;
   pendingOnly?: boolean;
   reportsOnly?: boolean;
   settingsOnly?: boolean;
   onNotice: (m: string) => void;
+  form?: typeof defaultSections;
 }) {
   const [data, setData] = useState<any>(null),
     [busy, setBusy] = useState(false);
+  const [memberId, setMemberId] = useState<string | null>(null);
+  const [paymentId, setPaymentId] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [detailFeedback, setDetailFeedback] = useState<{
+    text: string;
+    error: boolean;
+  } | null>(null);
   async function refresh() {
     const d = await api("/api/admin/members/state");
     setData(d);
@@ -57,17 +68,71 @@ export default function MembershipAdmin({
   useEffect(() => {
     refresh().catch((e) => onNotice(String(e)));
   }, []);
-  async function action(path: string, body: unknown) {
+  async function action(path: string, body: unknown, fromProfile = false) {
     setBusy(true);
+    if (fromProfile) setDetailFeedback(null);
     try {
       const r = await api(path, body);
       await refresh();
-      onNotice(r.message || "Saved successfully");
+      if (fromProfile) {
+        setRevision((value) => value + 1);
+        setDetailFeedback({
+          text: r.message || "Saved successfully",
+          error: false,
+        });
+      } else onNotice(r.message || "Saved successfully");
     } catch (e) {
-      onNotice(String(e));
+      if (fromProfile) setDetailFeedback({ text: String(e), error: true });
+      else onNotice(String(e));
     } finally {
       setBusy(false);
     }
+  }
+  function memberActions(
+    member: {
+      id: string;
+      enabled?: boolean | number;
+      emailVerified?: boolean | number;
+    },
+    fromProfile = false,
+  ) {
+    function submit(actionName: string, enabled?: boolean) {
+      void action(
+        "/api/admin/members/action",
+        { id: member.id, action: actionName, enabled },
+        fromProfile,
+      );
+    }
+    return (
+      <div className="member-actions">
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => submit("reminder")}
+        >
+          Dues reminder
+        </button>
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => submit("activation")}
+        >
+          {member.emailVerified ? "Password reset email" : "Activation email"}
+        </button>
+        {superAdmin && (
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm("Change this member's sign-in access?"))
+                submit("enabled", !member.enabled);
+            }}
+          >
+            {member.enabled ? "Disable access" : "Enable access"}
+          </button>
+        )}
+      </div>
+    );
   }
   if (!data) return <p>Loading membership data…</p>;
   if (reportsOnly)
@@ -108,6 +173,12 @@ export default function MembershipAdmin({
                   <td>
                     <button
                       className="secondary"
+                      onClick={() => setPaymentId(p.id)}
+                    >
+                      View entry
+                    </button>
+                    <button
+                      className="secondary"
                       disabled={busy}
                       onClick={() =>
                         action("/api/admin/payments/remind", { id: p.id })
@@ -122,6 +193,14 @@ export default function MembershipAdmin({
           </table>
           {!data.pending.length && <p>No incomplete checkout payments.</p>}
         </div>
+        {paymentId && (
+          <RegistrationView
+            key={paymentId}
+            recordKey={{ paymentId }}
+            form={form}
+            onClose={() => setPaymentId(null)}
+          />
+        )}
       </>
     );
   return (
@@ -310,50 +389,31 @@ export default function MembershipAdmin({
         <MemberReport
           rows={data.members}
           title="All members"
-          renderActions={(m) => (
-            <div className="member-actions">
-              {" "}
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() =>
-                  action("/api/admin/members/action", {
-                    id: m.id,
-                    action: "reminder",
-                  })
-                }
-              >
-                Dues reminder
-              </button>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() =>
-                  action("/api/admin/members/action", {
-                    id: m.id,
-                    action: "activation",
-                  })
-                }
-              >
-                {m.emailVerified ? "Password reset email" : "Activation email"}
-              </button>
-              {superAdmin && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    if (confirm("Change this member's sign-in access?"))
-                      action("/api/admin/members/action", {
-                        id: m.id,
-                        action: "enabled",
-                        enabled: !m.enabled,
-                      });
-                  }}
-                >
-                  {m.enabled ? "Disable access" : "Enable access"}
-                </button>
+          onView={(member) => {
+            setMemberId(member.id);
+            setDetailFeedback(null);
+          }}
+          renderActions={(member) =>
+            memberActions({ ...member, enabled: !!member.enabled })
+          }
+        />
+      )}
+      {memberId && (
+        <MemberView
+          key={memberId}
+          id={memberId}
+          form={form}
+          onClose={() => setMemberId(null)}
+          revision={revision}
+          actions={(member) => (
+            <>
+              {memberActions(member, true)}
+              {detailFeedback && (
+                <p role={detailFeedback.error ? "alert" : "status"}>
+                  {detailFeedback.text}
+                </p>
               )}
-            </div>
+            </>
           )}
         />
       )}

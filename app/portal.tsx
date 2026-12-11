@@ -6,6 +6,7 @@ import AdminDashboard from "./dashboard";
 import PublicHeader from "./public-header";
 import AdminNavigation from "./admin-navigation";
 import MemberReport from "./member-report";
+import { RegistrationView } from "./admin-record-view";
 type Field = { id: string; label: string; type: string; required: boolean };
 type Section = { title: string; fields: Field[] };
 type Payment = {
@@ -83,7 +84,9 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     [paymentId, setPaymentId] = useState(""),
     [registrationNumber, setRegistrationNumber] = useState(""),
     [state, setState] = useState<State | null>(null),
-    [selected, setSelected] = useState<Registration | null>(null),
+    [recordKey, setRecordKey] = useState<
+      { registrationId: string } | { paymentId: string } | null
+    >(null),
     [notice, updateNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [mode, setMode] = useState("test"),
@@ -427,7 +430,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
             superAdmin={state.admin.role === "SUPER_ADMIN"}
             onSelect={(key) => {
               setTab(key);
-              setSelected(null);
+              setRecordKey(null);
               setNotice("");
             }}
             onSignOut={signOut}
@@ -739,82 +742,33 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         <MemberReport
                           rows={state.registrations}
                           title="Registrations report"
-                          onView={(r) => setSelected(r as Registration)}
+                          onView={(r) => setRecordKey({ registrationId: r.id })}
                         />
-                        {selected && (
-                          <div className="card" style={{ marginTop: 18 }}>
-                            <div className="toolbar">
-                              <h2>Registration {selected.number}</h2>
-                              {state.admin.role === "SUPER_ADMIN" &&
-                                selected.mode === "test" && (
-                                  <button
-                                    className="secondary"
-                                    onClick={async () => {
-                                      if (
-                                        !window.confirm(
-                                          "Permanently delete this test registration and its payment?",
-                                        )
-                                      )
-                                        return;
-                                      try {
-                                        const result = await api(
-                                          "/api/admin/test-data/clear",
-                                          {
-                                            confirmation: "DELETE TEST DATA",
-                                            registrationId: selected.id,
-                                          },
-                                        );
-                                        setSelected(null);
-                                        await refresh();
-                                        setNotice(result.message);
-                                      } catch (e) {
-                                        setNotice(
-                                          "Error: " + (e as Error).message,
-                                        );
-                                      }
-                                    }}
-                                  >
-                                    Delete test entry
-                                  </button>
-                                )}
-
-                              <button
-                                className="secondary"
-                                onClick={() => setSelected(null)}
-                              >
-                                Close
-                              </button>
-                            </div>
-                            <p>
-                              Payment reference: {selected.paymentId} · Amount:{" "}
-                              {money(selected.amount)}
-                            </p>
-                            <dl className="detail">
-                              {Object.entries(
-                                JSON.parse(selected.answers) as Record<
-                                  string,
-                                  string | boolean
-                                >,
-                              ).map(([key, value]) => (
-                                <div key={key} style={{ display: "contents" }}>
-                                  <dt>
-                                    {form
-                                      .flatMap((s) => s.fields)
-                                      .find((f) => f.id === key)?.label || key}
-                                  </dt>
-                                  <dd>
-                                    {typeof value === "boolean"
-                                      ? value
-                                        ? "Yes"
-                                        : "No"
-                                      : String(value)}
-                                  </dd>
-                                </div>
-                              ))}
-                            </dl>
-                          </div>
-                        )}
                       </>
+                    )}
+                    {recordKey && (
+                      <RegistrationView
+                        key={Object.values(recordKey)[0]}
+                        recordKey={recordKey}
+                        form={form}
+                        onClose={() => setRecordKey(null)}
+                        onDelete={
+                          state.admin.role === "SUPER_ADMIN"
+                            ? async (id) => {
+                                const result = await api(
+                                  "/api/admin/test-data/clear",
+                                  {
+                                    confirmation: "DELETE TEST DATA",
+                                    registrationId: id,
+                                  },
+                                );
+                                setRecordKey(null);
+                                await refresh();
+                                setNotice(result.message);
+                              }
+                            : undefined
+                        }
+                      />
                     )}
                     {tab === "incomplete" && (
                       <>
@@ -842,6 +796,14 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                     <td>{p.reference}</td>
                                     <td>{money(p.amount)}</td>
                                     <td>
+                                      <button
+                                        className="secondary"
+                                        onClick={() =>
+                                          setRecordKey({ paymentId: p.id })
+                                        }
+                                      >
+                                        View entry
+                                      </button>
                                       <button
                                         className="secondary"
                                         onClick={async () => {
@@ -892,6 +854,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                     {(tab === "memberships" || tab === "abandoned") && (
                       <MembershipAdmin
                         key={tab}
+                        form={form}
                         superAdmin={state.admin.role === "SUPER_ADMIN"}
                         pendingOnly={tab === "abandoned"}
                         onNotice={setNotice}
@@ -919,6 +882,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                 <th>Source / original reference</th>
                                 <th>Amount</th>
                                 <th>Status</th>
+                                <th>Action</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -959,7 +923,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                                     "/api/admin/payments/delete-manual-test",
                                                     { id: p.id, confirmation },
                                                   );
-                                                  setSelected(null);
+                                                  setRecordKey(null);
                                                   await refresh();
                                                   setNotice(result.message);
                                                 } catch (error) {
@@ -979,6 +943,16 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                     <span className="pill">
                                       {p.status} ({p.mode})
                                     </span>
+                                  </td>
+                                  <td>
+                                    <button
+                                      className="secondary"
+                                      onClick={() =>
+                                        setRecordKey({ paymentId: p.id })
+                                      }
+                                    >
+                                      View entry
+                                    </button>
                                   </td>
                                 </tr>
                               ))}
@@ -1050,7 +1024,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                       confirmation: values.get("confirmation"),
                                     },
                                   );
-                                  setSelected(null);
+                                  setRecordKey(null);
                                   await refresh();
                                   setNotice(result.message);
                                 } catch (error) {

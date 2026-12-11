@@ -11,6 +11,7 @@
 | `/api/member/{login,logout,state,account/request,account/complete}` | Member sessions, self-service account activation and reset. |
 | `/api/paystack/{initialize,callback,webhook,continue,recover,resume}` | Registration checkout, provider callbacks, verification and continuation or recovery. |
 | `/api/dues/{initialize,callback,verify}` | Member dues checkout and verification. |
+| `/api/admin/registrations/detail`, `/api/admin/members/detail` | Admin-only on-demand registration and member record views. |
 | `/api/admin/{state,settings,users}` | Administrative state, registration/Paystack settings and privileged account management. |
 | `/api/admin/payments/{manual,link,remind,resend,delete-manual-test}` | Manual review/approval, continuation and reminders, and restricted test cleanup. |
 | `/api/admin/members/{state,action,migrate,settings}`, `/api/admin/dues/manual` | Member reporting and actions, account backfill, dues settings and manual dues. |

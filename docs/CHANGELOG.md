@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 4 record Views
+
+- Added Admin and Super Admin registration and member detail dialogs with direct ID lookups, verified references, linked histories and existing role-specific actions.
+- Added a read-only detail View for manual approval previews. Schema and financial rules are unchanged.
+
 ## Phase 3 staging verification
 
 - Recorded isolated MySQL initialization, five passing integration suites, capture-only SMTP and the synthetic backup and rollback rehearsal in [staging verification](STAGING_VERIFICATION.md).

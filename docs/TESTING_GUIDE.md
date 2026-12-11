@@ -21,3 +21,7 @@ The test command uses Node's runner with tsx and serial test files. The project 
 Before feature work, capture integration results for authentication, direct authorization, Paystack verification and webhook, manual approvals, activation, dues and cleanup. Subsequent QA must also cover navigation and responsive UI, exact IDs for Views, simultaneous duplicate attempts, all-page exports, account removal protections, SMTP restrictions and reminders in a mail sink. Rehearse any future schema changes on staging and retain migration and rollback results. None of the skipped suites or browser scenarios can be counted as passing from the baseline.
 
 The [Phase 3 staging record](STAGING_VERIFICATION.md) records successful runs of all five opt-in suites on synthetic MySQL and the isolated restore comparison.
+
+## Phase 4 record Views
+
+With the HTTP opt-in enabled, `tests/views.test.ts` exercises Admin and Super Admin access, visitor and member denial even for a member's own ID, wrong ID types, malformed IDs, sanitized non-cacheable responses and the synthetic registration and dues histories. It also checks that a manual CSV preview does not create a payment. Use a fresh disposable schema for the complete integration run, since existing suites create and clean up synthetic records.

@@ -20,7 +20,7 @@ Registration fees and dues are separate. Dues coverage extends from the day afte
 ## Ordered continuation
 
 1. Review Phase 2. Establish disposable MySQL staging, verify isolation and rehearse backup and recovery with synthetic data. Run the five skipped integration suites and capture baseline UI behavior.
-2. Repair both record Views, checking authenticated roles and distinct IDs. Then align the approved menu, add the combined registration filters and pagination, and review duplicates before introducing any constraints.
+2. Phase 4 repaired and verified both record Views. After Phase 4 approval, align the approved menu, add the combined registration filters and pagination, and review duplicates before introducing any constraints.
 3. Improve member listing, dues and renewals while preserving financial and calendar invariants. Add audited account removal safeguards and Super Admin SMTP settings. Finish reports and reminder eligibility, preview, dedupe and outcome tracking.
 4. Run full regression and role tests, update docs and push reviewed logical commits to the development branch. Approval is required for any merge or deployment. Domain migration is out of scope.
 
@@ -30,4 +30,4 @@ Production schema drift, duplicate counts, exact bank-transfer intake before app
 
 ## Phase 3 result
 
-The [staging verification record](STAGING_VERIFICATION.md) documents the disposable MySQL instance, successful integration runs, mail sink and backup/restore/rollback rehearsal. Start the View work only after Phase 3 approval.
+The [staging verification record](STAGING_VERIFICATION.md) documents the disposable MySQL instance, successful integration runs, mail sink and backup/restore/rollback rehearsal. See the [registration](REGISTRATION_WORKFLOW.md) and [membership](MEMBERSHIP_WORKFLOW.md) guides for the completed Phase 4 Views and the limitations on unlinked payment history.

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { RecordDialog, RecordFields } from "./admin-record-view";
 type Entry = {
   name: string;
   email: string;
@@ -40,6 +41,7 @@ export default function ManualPayments({
     [preview, setPreview] = useState<Entry[]>([]),
     [approved, setApproved] = useState<Approved[]>([]),
     [confirmed, setConfirmed] = useState(false);
+  const [viewedEntry, setViewedEntry] = useState<Entry | null>(null);
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const element = e.currentTarget,
@@ -285,6 +287,7 @@ export default function ManualPayments({
                       <th>Paid (₦)</th>
                       <th>Date</th>
                       <th>Original reference</th>
+                      <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -296,6 +299,14 @@ export default function ManualPayments({
                         <td>{Number(entry.amount).toLocaleString()}</td>
                         <td>{entry.paidDate}</td>
                         <td>{entry.externalReference}</td>
+                        <td>
+                          <button
+                            className="secondary"
+                            onClick={() => setViewedEntry(entry)}
+                          >
+                            View entry
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -316,6 +327,31 @@ export default function ManualPayments({
             </>
           )}
         </section>
+      )}
+      {viewedEntry && (
+        <RecordDialog
+          title="Bank-transfer preview"
+          onClose={() => setViewedEntry(null)}
+        >
+          <RecordFields
+            fields={[
+              ["Full name", viewedEntry.name],
+              ["Email", viewedEntry.email],
+              ["Phone", viewedEntry.phone],
+              ["Bank / payment reference", viewedEntry.externalReference],
+              [
+                "Reported amount",
+                "₦" + Number(viewedEntry.amount).toLocaleString("en-NG"),
+              ],
+              ["Reported payment date", viewedEntry.paidDate],
+              ["Payment status", "Awaiting manual approval"],
+            ]}
+          />
+          <p>
+            This preview is unsaved. Review the external payment record before
+            approving.
+          </p>
+        </RecordDialog>
       )}
       {approved.length > 0 && (
         <section className="card" style={{ marginTop: 20 }}>

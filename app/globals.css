@@ -733,3 +733,49 @@ input[readonly] {
     min-width: 0;
   }
 }
+
+.record-dialog {
+  box-sizing: border-box;
+  width: min(860px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.record-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.record-dialog-header {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.record-dialog-header h2 {
+  margin: 0;
+}
+.record-section,
+.record-history-entry {
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+  padding-top: 12px;
+}
+.record-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px 18px;
+  margin: 12px 0;
+}
+.record-fields dt {
+  font-weight: 700;
+}
+.record-fields dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.record-renewals {
+  overflow-wrap: anywhere;
+}
