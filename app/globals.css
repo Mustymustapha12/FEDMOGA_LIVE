@@ -820,6 +820,13 @@ input[readonly] {
 .membership-table td {
   overflow-wrap: anywhere;
 }
+th.serial-number,
+td.serial-number {
+  min-width: 6rem;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
 .membership-table td[data-label="Expiry"],
 .membership-table td[data-label="Action"] button {
   white-space: nowrap;

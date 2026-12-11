@@ -29,7 +29,7 @@ export async function GET() {
       admin.role === "SUPER_ADMIN"
         ? db
             .prepare(
-              "SELECT id,email,role,active,created_at as createdAt FROM admins ORDER BY created_at",
+              "SELECT id,email,role,active,created_at as createdAt FROM admins ORDER BY created_at,id",
             )
             .all()
         : Promise.resolve({ results: [] }),

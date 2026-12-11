@@ -59,6 +59,13 @@ export function paging(params: URLSearchParams) {
   return { page, size, offset: (page - 1) * size };
 }
 
+export function recordDirection(params: URLSearchParams): "ASC" | "DESC" {
+  const direction = params.get("direction") ?? "asc";
+  if (direction === "asc") return "ASC";
+  if (direction === "desc") return "DESC";
+  throw new HttpError("Invalid record order");
+}
+
 export function option(
   params: URLSearchParams,
   name: string,
@@ -191,6 +198,7 @@ export async function memberScope(params: URLSearchParams) {
 
 export async function listMembers(params: URLSearchParams) {
   const { page, size, offset } = paging(params);
+  const direction = recordDirection(params);
   const { classified, common, date, until, mode, where, values } =
     await memberScope(params);
   return transaction(async (db) => {
@@ -220,7 +228,7 @@ export async function listMembers(params: URLSearchParams) {
       SELECT id,name,email,phone,number,status,enabled,preferredPlan,paidUntil,outstanding
       FROM member_balances` +
           where +
-          " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+          ` ORDER BY created_at ${direction}, id ${direction} LIMIT ? OFFSET ?`,
       )
       .bind(...common, ...values, size, offset)
       .all<MemberListRow>();
@@ -294,6 +302,7 @@ export async function listMembers(params: URLSearchParams) {
 
 export async function listRenewals(params: URLSearchParams) {
   const { page, size, offset } = paging(params);
+  const direction = recordDirection(params);
   const status = option(params, "status", ["all", "SUCCESS", "PENDING"]);
   const plan = params.get("plan") ?? "all";
   if (plan !== "all" && !validPlan(plan))
@@ -355,7 +364,7 @@ export async function listRenewals(params: URLSearchParams) {
              d.period_start AS periodStart,d.period_end AS periodEnd,d.paid_at AS paidAt,
              d.created_at AS createdAt,d.approved_by AS approvedBy` +
           source +
-          " ORDER BY d.created_at DESC,d.id DESC LIMIT ? OFFSET ?",
+          ` ORDER BY d.created_at ${direction},d.id ${direction} LIMIT ? OFFSET ?`,
       )
       .bind(...values, size, offset)
       .all<DuesHistoryRow>();

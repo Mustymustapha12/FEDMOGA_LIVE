@@ -12,6 +12,7 @@ import {
   memberPaymentStatus,
   naira,
 } from "./membership-display";
+import { reportSequence } from "./report-data";
 import { DuesReminderButton } from "./dues-reminders";
 
 const cohorts = [
@@ -119,7 +120,26 @@ function Pagination({
   );
 }
 
+function SortOrder({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label>
+      Sort order
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="asc">Ascending</option>
+        <option value="desc">Descending</option>
+      </select>
+    </label>
+  );
+}
+
 const memberFilters = {
+  direction: "asc",
   name: "",
   email: "",
   phone: "",
@@ -128,7 +148,12 @@ const memberFilters = {
   expiryFrom: "",
   expiryTo: "",
 };
-const renewalFilters = { search: "", status: "all", plan: "all" };
+const renewalFilters = {
+  direction: "asc",
+  search: "",
+  status: "all",
+  plan: "all",
+};
 
 function PlanOptions() {
   return (
@@ -217,6 +242,10 @@ function Directory({
         }}
       >
         <div className="membership-filter-fields">
+          <SortOrder
+            value={draft.direction}
+            onChange={(direction) => setDraft({ ...draft, direction })}
+          />
           {(
             [
               ["name", "Name"],
@@ -318,6 +347,9 @@ function Directory({
             <table className="membership-table">
               <thead>
                 <tr>
+                  <th className="serial-number" scope="col">
+                    S/N
+                  </th>
                   {[
                     "Member",
                     "Status",
@@ -335,8 +367,15 @@ function Directory({
                 </tr>
               </thead>
               <tbody>
-                {data.members.map((member) => (
+                {data.members.map((member, index) => (
                   <tr key={member.id}>
+                    <td className="serial-number" data-label="S/N">
+                      {reportSequence(
+                        (data.page - 1) * data.size + index,
+                        Number(data.total),
+                        applied.direction,
+                      )}
+                    </td>
                     <td data-label="Member">
                       <strong>{member.name}</strong>
                       <br />
@@ -502,6 +541,10 @@ function Renewals({
         }}
       >
         <div className="membership-filter-fields">
+          <SortOrder
+            value={draft.direction}
+            onChange={(direction) => setDraft({ ...draft, direction })}
+          />
           <label>
             Member or reference
             <input
@@ -579,6 +622,9 @@ function Renewals({
             <table className="membership-table">
               <thead>
                 <tr>
+                  <th className="serial-number" scope="col">
+                    S/N
+                  </th>
                   {[
                     "Member",
                     "Payment",
@@ -594,8 +640,15 @@ function Renewals({
                 </tr>
               </thead>
               <tbody>
-                {data.renewals.map((entry) => (
+                {data.renewals.map((entry, index) => (
                   <tr key={entry.id}>
+                    <td className="serial-number" data-label="S/N">
+                      {reportSequence(
+                        (data.page - 1) * data.size + index,
+                        Number(data.total),
+                        applied.direction,
+                      )}
+                    </td>
                     <td data-label="Member">
                       <strong>{entry.name}</strong>
                       <br />

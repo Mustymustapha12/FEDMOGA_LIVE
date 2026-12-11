@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { reportSequence } from "./report-data";
 import { RecordDialog } from "./admin-record-view";
 import type { MemberList } from "../server/membership-admin";
 
@@ -103,6 +104,7 @@ export function DeactivateAccountButton({
 export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
   const [draft, setDraft] = useState("");
   const [email, setEmail] = useState("");
+  const [direction, setDirection] = useState("asc");
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<MemberList | null>(null);
@@ -112,7 +114,7 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
     const controller = new AbortController();
     fetch(
       "/api/admin/members/list?" +
-        new URLSearchParams({ page: String(page), email }),
+        new URLSearchParams({ page: String(page), email, direction }),
       { cache: "no-store", signal: controller.signal },
     )
       .then(async (response) => {
@@ -125,7 +127,7 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
         if (!controller.signal.aborted) setError(String(error));
       });
     return () => controller.abort();
-  }, [email, page, revision]);
+  }, [email, page, revision, direction]);
   function reload() {
     setError("");
     setData(null);
@@ -154,6 +156,20 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
             maxLength={255}
           />
         </label>
+        <label>
+          Sort order
+          <select
+            value={direction}
+            onChange={(event) => {
+              setDirection(event.target.value);
+              setPage(1);
+              reload();
+            }}
+          >
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select>
+        </label>
         <button className="secondary">Search</button>
       </form>
       {message && <p role="status">{message}</p>}
@@ -169,6 +185,9 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
               <table className="membership-table">
                 <thead>
                   <tr>
+                    <th className="serial-number" scope="col">
+                      S/N
+                    </th>
                     <th>Account</th>
                     <th>Role</th>
                     <th>Sign-in access</th>
@@ -176,8 +195,15 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.members.map((m) => (
+                  {data.members.map((m, index) => (
                     <tr key={m.id}>
+                      <td className="serial-number" data-label="S/N">
+                        {reportSequence(
+                          (data.page - 1) * data.size + index,
+                          Number(data.total),
+                          direction,
+                        )}
+                      </td>
                       <td data-label="Account">
                         <strong>{m.name}</strong>
                         <br />

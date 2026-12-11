@@ -25,3 +25,9 @@ Reports and export queries share the same filtered SQL rows. The page size contr
 The older Paid Registrations list and admin bootstrap retain their existing data paths. The reports and downloads do not depend on the bootstrap's 500-payment slice.
 
 All Registrations defaults to all payment modes and supports independent method, payment status and form-completion filters, contact search and date ranges. Pending & Incomplete defaults to all unfinished records and supports a paid-only completion filter. Table totals and full CSV downloads use the same predicates, independent of page size. Previous Payments to Approve uses a selected mode and manual method, with separate paid, awaiting and rejected status views. Rejected submissions retain rejection actor and date and are excluded from successful totals. Payment mode is included on rows and in the CSV.
+
+## Serial numbers and sort order
+
+The administrative registration, bank transfer, membership, renewal and payment record lists show S/N. The default is **Ascending** (oldest first). Select **Descending** to show the newest records first. The same timestamp and record ID break ties in both directions. Ascending displays 1 through the filtered total. Descending displays the filtered total through 1. Numbers continue across pages and are recalculated when filters change. Existing registration numbers, payment references, member IDs and dues history retain their stored values.
+
+The server-generated CSV follows the selected order across all matching rows. The S/N column is appended so existing CSV fields keep their positions. The submitted-form export retains its existing serial column and ordering behavior.

@@ -323,6 +323,14 @@ test(
           list + "?name=" + name + "&size=50",
           role,
         );
+        const descending = await get<MemberList>(
+          list + "?name=" + name + "&size=50&direction=desc",
+          role,
+        );
+        assert.deepEqual(
+          descending.members.map((row) => row.id),
+          all.members.map((row) => row.id).reverse(),
+        );
         for (const fixture of [
           near,
           owing,

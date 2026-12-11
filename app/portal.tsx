@@ -9,6 +9,7 @@ import AdminNavigation from "./admin-navigation";
 import MemberAccounts, { DeactivateAccountButton } from "./account-management";
 import SmtpAdmin from "./smtp-admin";
 import MemberReport from "./member-report";
+import { reportSequence } from "./report-data";
 import { MemberView, RegistrationView } from "./admin-record-view";
 import AdminReports from "./admin-reports";
 import { DuesReminderButton } from "./dues-reminders";
@@ -104,6 +105,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     [loginState, setLoginState] = useState("");
   const [reportMember, setReportMember] = useState<string | null>(null);
   const [memberCohort, setMemberCohort] = useState<MemberCohort>("all");
+  const [adminOrder, setAdminOrder] = useState("asc");
   const [duplicateReviewOpen, setDuplicateReviewOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState<
     "danger" | "success" | "warning" | "info"
@@ -1155,10 +1157,25 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                           />
                           <button className="primary">Reset password</button>
                         </form>
+                        <label>
+                          Sort order
+                          <select
+                            value={adminOrder}
+                            onChange={(event) =>
+                              setAdminOrder(event.target.value)
+                            }
+                          >
+                            <option value="asc">Ascending</option>
+                            <option value="desc">Descending</option>
+                          </select>
+                        </label>
                         <div className="table-wrap" style={{ marginTop: 20 }}>
                           <table>
                             <thead>
                               <tr>
+                                <th className="serial-number" scope="col">
+                                  S/N
+                                </th>
                                 <th>Email</th>
                                 <th>Role</th>
                                 <th>Status</th>
@@ -1166,8 +1183,18 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                               </tr>
                             </thead>
                             <tbody>
-                              {state.admins.map((a) => (
+                              {(adminOrder === "asc"
+                                ? state.admins
+                                : [...state.admins].reverse()
+                              ).map((a, index) => (
                                 <tr key={a.id}>
+                                  <td className="serial-number">
+                                    {reportSequence(
+                                      index,
+                                      state.admins.length,
+                                      adminOrder,
+                                    )}
+                                  </td>
                                   <td>{a.email}</td>
                                   <td>{a.role}</td>
                                   <td>{a.active ? "Active" : "Inactive"}</td>

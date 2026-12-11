@@ -140,7 +140,7 @@ export default function MemberReport({
           <thead>
             <tr>
               {[
-                "No.",
+                "S/N",
                 "Member",
                 "Contact",
                 "Status",
@@ -148,14 +148,19 @@ export default function MemberReport({
                 "Registered",
                 "Details",
               ].map((h) => (
-                <th key={h}>{h}</th>
+                <th
+                  key={h}
+                  className={h === "S/N" ? "serial-number" : undefined}
+                >
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {visible.map((r, i) => (
               <tr key={r.id}>
-                <td>{seq(i)}</td>
+                <td className="serial-number">{seq(i)}</td>
                 <td>
                   {r.name}
                   <br />

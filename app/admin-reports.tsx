@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ReportKind, reportPage } from "../server/admin-reports";
+import { reportSequence } from "./report-data";
 import { duesPlanLabel, naira } from "./membership-display";
 import { DuesReminderButton, DuesReminderHistory } from "./dues-reminders";
 
@@ -118,6 +119,14 @@ const labels = {
 
 function filterFields(kind: ReportKind): Field[] {
   const common = [
+    {
+      key: "direction",
+      label: "Sort order",
+      options: [
+        ["asc", "Ascending"],
+        ["desc", "Descending"],
+      ] as const,
+    },
     { key: "mode", label: "Payment mode", options: choices.mode },
     { key: "name", label: "Name" },
     { key: "email", label: "Email" },
@@ -386,7 +395,10 @@ export default function AdminReports({
               {field.options ? (
                 <select
                   aria-label={field.label}
-                  value={draft[field.key] ?? "all"}
+                  value={
+                    draft[field.key] ??
+                    (field.key === "direction" ? "asc" : "all")
+                  }
                   onChange={(event) =>
                     setDraft({ ...draft, [field.key]: event.target.value })
                   }
@@ -531,16 +543,29 @@ export default function AdminReports({
               <table className="membership-table">
                 <thead>
                   <tr>
-                    {headers.map((label) => (
-                      <th key={label} scope="col">
+                    {["S/N", ...headers].map((label) => (
+                      <th
+                        key={label}
+                        className={
+                          label === "S/N" ? "serial-number" : undefined
+                        }
+                        scope="col"
+                      >
                         {label}
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {result.rows.map((row) => (
+                  {result.rows.map((row, index) => (
                     <tr key={row.rowKey}>
+                      <td className="serial-number" data-label="S/N">
+                        {reportSequence(
+                          (result.page - 1) * result.size + index,
+                          result.total,
+                          applied.direction ?? "asc",
+                        )}
+                      </td>
                       {membership ? (
                         <>
                           <td data-label="Member">

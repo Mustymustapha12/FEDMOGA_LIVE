@@ -239,6 +239,38 @@ test(
     const registrationCsv = await csv(registration, operator.cookie);
     assert.equal(registrationCsv.length - 1, rows.total);
     assert.equal(new Set(registrationCsv.slice(1).map((r) => r[13])).size, 509);
+    assert.equal(registrationCsv[0].at(-1), "S/N");
+    assert.deepEqual(
+      registrationCsv.slice(1).map((row) => Number(row.at(-1))),
+      Array.from({ length: 509 }, (_, index) => index + 1),
+    );
+    const descending = await csv(
+      registration + "&direction=desc",
+      operator.cookie,
+    );
+    assert.deepEqual(
+      descending.slice(1).map((row) => Number(row.at(-1))),
+      Array.from({ length: 509 }, (_, index) => 509 - index),
+    );
+    assert.deepEqual(
+      descending.slice(1).map((row) => row[13]),
+      registrationCsv
+        .slice(1)
+        .reverse()
+        .map((row) => row[13]),
+    );
+    const ascendingPageTwo = await json(
+      registration + "&page=2",
+      operator.cookie,
+    );
+    assert.deepEqual(
+      ascendingPageTwo.rows.map((row: { reference: string }) => row.reference),
+      registrationCsv.slice(26, 51).map((row) => row[13]),
+    );
+    assert.equal(
+      (await call(registration + "&direction=invalid", operator.cookie)).status,
+      400,
+    );
     assert.ok(
       registrationCsv.some(
         (values) => values[3] === "'=SUM(1,2) \"" + regPrefix + '"\nline',

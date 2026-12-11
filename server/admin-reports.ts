@@ -1,5 +1,5 @@
 import { setting } from "../app/lib";
-import { csvLine } from "../app/report-data";
+import { csvLine, reportSequence } from "../app/report-data";
 import { database, ensureDatabase, getPool, transaction } from "./database";
 import {
   contains,
@@ -7,6 +7,7 @@ import {
   memberScope,
   option,
   paging,
+  recordDirection,
   textParam,
 } from "./membership-admin";
 import { HttpError } from "./security";
@@ -302,6 +303,7 @@ async function definition(
 
 export async function reportPage(kind: ReportKind, params: URLSearchParams) {
   const { page, size, offset } = paging(params);
+  const direction = recordDirection(params);
   const query = await definition(kind, params);
   return transaction(async (db) => {
     const summary = await db
@@ -311,7 +313,7 @@ export async function reportPage(kind: ReportKind, params: URLSearchParams) {
     const { results: rows } = await db
       .prepare(
         query.cte +
-          " SELECT * FROM report_rows ORDER BY sortAt DESC,rowKey DESC LIMIT ? OFFSET ?",
+          ` SELECT * FROM report_rows ORDER BY sortAt ${direction},rowKey ${direction} LIMIT ? OFFSET ?`,
       )
       .bind(...query.values, size, offset)
       .all<ReportRow>();
@@ -332,7 +334,7 @@ function csvValue(row: ReportRow, key: string, query: Definition) {
 export async function exportReport(kind: ReportKind, params: URLSearchParams) {
   const query = await definition(kind, params);
   const encoder = new TextEncoder();
-  const iterator = csvChunks(query);
+  const iterator = csvChunks(query, recordDirection(params));
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
@@ -357,7 +359,7 @@ export async function exportReport(kind: ReportKind, params: URLSearchParams) {
   });
 }
 
-async function* csvChunks(query: Definition) {
+async function* csvChunks(query: Definition, direction: "ASC" | "DESC") {
   await ensureDatabase();
   const connection = await getPool().getConnection();
   try {
@@ -366,18 +368,28 @@ async function* csvChunks(query: Definition) {
       "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY",
     );
     const db = database(connection);
-    yield "\uFEFF" + csvLine(query.headings) + "\r\n";
+    const count =
+      direction === "DESC"
+        ? await db
+            .prepare(query.cte + " SELECT COUNT(*) AS n FROM report_rows")
+            .bind(...query.values)
+            .first<{ n: number }>()
+        : null;
+    const total = Number(count?.n ?? 0);
+    const compare = direction === "ASC" ? ">" : "<";
+    yield "\uFEFF" + csvLine([...query.headings, "S/N"]) + "\r\n";
+    let index = 0;
     let cursor: ReportRow | undefined;
     for (;;) {
       const cursorFilter = cursor
-        ? " WHERE (sortAt<? OR (sortAt=? AND rowKey<?))"
+        ? ` WHERE (sortAt${compare}? OR (sortAt=? AND rowKey${compare}?))`
         : "";
       const { results } = await db
         .prepare(
           query.cte +
             " SELECT * FROM report_rows" +
             cursorFilter +
-            " ORDER BY sortAt DESC,rowKey DESC LIMIT 250",
+            ` ORDER BY sortAt ${direction},rowKey ${direction} LIMIT 250`,
         )
         .bind(
           ...query.values,
@@ -387,7 +399,10 @@ async function* csvChunks(query: Definition) {
       if (!results.length) break;
       yield results
         .map((row) =>
-          csvLine(query.columns.map((key) => csvValue(row, key, query))),
+          csvLine([
+            ...query.columns.map((key) => csvValue(row, key, query)),
+            reportSequence(index++, total, direction.toLowerCase()),
+          ]),
         )
         .join("\r\n") + "\r\n";
       cursor = results.at(-1);
