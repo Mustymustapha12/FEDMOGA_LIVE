@@ -1,3 +1,4 @@
+import { emailConfiguration } from "../../../../server/email";
 import {
   encryptSecret,
   errorResponse,
@@ -47,10 +48,7 @@ export async function POST(req: Request) {
           mode === "live" &&
           (process.env.ALLOW_LIVE_PAYMENTS !== "true" ||
             !appOrigin().startsWith("https://") ||
-            !process.env.SMTP_HOST ||
-            !process.env.SMTP_USER ||
-            !process.env.SMTP_PASSWORD ||
-            !process.env.SMTP_FROM)
+            !(await emailConfiguration()).configured)
         )
           throw new HttpError(
             "Live checkout requires HTTPS, SMTP and ALLOW_LIVE_PAYMENTS=true after testing",

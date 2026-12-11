@@ -77,7 +77,7 @@ test(
       headers: { origin, "content-type": "application/json", cookie: root },
       body: JSON.stringify({ id: state.admin.id, role: "ADMIN", active: true }),
     });
-    assert.equal(demote.status, 400);
+    assert.equal(demote.status, 403);
     const email = "admin-" + crypto.randomUUID() + "@example.com",
       password = "Test-admin-unique-password";
     assert.equal(
@@ -209,7 +209,13 @@ test(
           ...(password ? { password } : {}),
         }),
       });
-    assert.equal((await patch(false)).status, 200);
+    assert.equal((await patch(false)).status, 409);
+    const deactivated = await fetch(base + "/api/admin/accounts", {
+      method: "DELETE",
+      headers: { origin, "content-type": "application/json", cookie: root },
+      body: JSON.stringify({ type: "admin", id: user.id, confirmation: email }),
+    });
+    assert.equal(deactivated.status, 200);
     assert.equal(
       (await call("/api/admin/state", undefined, admin)).status,
       401,
@@ -218,8 +224,12 @@ test(
       (await call("/api/auth/login", { email, password })).status,
       401,
     );
-    assert.equal((await patch(true)).status, 200);
-    admin = await login(email, password);
+    assert.equal((await patch(true)).status, 409);
+    assert.equal(
+      (await patch(true, "Reactivated-unique-password")).status,
+      200,
+    );
+    admin = await login(email, "Reactivated-unique-password");
     assert.equal((await patch(true, "Reset-unique-password")).status, 200);
     assert.equal(
       (await call("/api/admin/state", undefined, admin)).status,

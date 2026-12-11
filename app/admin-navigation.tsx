@@ -24,7 +24,7 @@ export const adminGroups = [
   {
     title: "Administration",
     items: {
-      settings: "Registration / Paystack Settings",
+      settings: "Registration & Payment Settings",
       membershipSettings: "Membership Settings",
       account: "My Account",
       users: "Admin Users",
@@ -33,12 +33,10 @@ export const adminGroups = [
 ];
 export default function AdminNavigation({
   tab,
-  superAdmin,
   onSelect,
   onSignOut,
 }: {
   tab: string;
-  superAdmin: boolean;
   onSelect: (key: string) => void;
   onSignOut: () => void;
 }) {
@@ -70,21 +68,19 @@ export default function AdminNavigation({
           <details key={g.title} open={Object.keys(g.items).includes(tab)}>
             <summary>{g.title}</summary>
             <div className="submenu">
-              {Object.entries(g.items)
-                .filter(([key]) => key !== "users" || superAdmin)
-                .map(([key, label]) => (
-                  <button
-                    key={key}
-                    className={tab === key ? "active" : ""}
-                    aria-current={tab === key ? "page" : undefined}
-                    onClick={() => {
-                      onSelect(key);
-                      setMobile(false);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
+              {Object.entries(g.items).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={tab === key ? "active" : ""}
+                  aria-current={tab === key ? "page" : undefined}
+                  onClick={() => {
+                    onSelect(key);
+                    setMobile(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </details>
         ))}

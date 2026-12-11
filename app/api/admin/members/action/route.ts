@@ -14,9 +14,22 @@ export async function POST(req: Request) {
       .first<Member>();
     if (!m) throw new HttpError("Member not found", 404);
     if (action === "activation")
-      await transaction((db) =>
-        issueAccountLink(m, m.email_verified_at ? "reset" : "activation", db),
-      );
+      await transaction(async (db) => {
+        const member = await db
+          .prepare("SELECT * FROM members WHERE id=? FOR UPDATE")
+          .bind(id)
+          .first<Member>();
+        if (!member?.enabled)
+          throw new HttpError(
+            "Enable this member before issuing a new link.",
+            409,
+          );
+        await issueAccountLink(
+          member,
+          member.email_verified_at ? "reset" : "activation",
+          db,
+        );
+      });
     else if (action === "reminder")
       await enqueueMail(
         "admin-dues:" + m.id + ":" + crypto.randomUUID(),
@@ -38,6 +51,11 @@ export async function POST(req: Request) {
     else if (action === "enabled") {
       if (admin.role !== "SUPER_ADMIN" || typeof enabled !== "boolean")
         throw new HttpError("Super Admin access required", 403);
+      if (!enabled)
+        throw new HttpError(
+          "Use the confirmed account deactivation action.",
+          409,
+        );
       await database()
         .prepare(
           "UPDATE members SET enabled=?,auth_version=auth_version+1 WHERE id=?",

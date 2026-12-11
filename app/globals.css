@@ -857,3 +857,16 @@ input[readonly] {
     border-bottom: 0;
   }
 }
+
+.smtp-admin {
+  grid-column: 1 / -1;
+}
+.smtp-admin fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.smtp-admin legend {
+  font-weight: 700;
+}

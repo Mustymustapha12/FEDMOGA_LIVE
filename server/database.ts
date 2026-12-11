@@ -139,8 +139,13 @@ export async function transaction<T>(
     else connection.destroy();
   }
 }
-export async function audit(actor: string, action: string, target = "") {
-  await database()
+export async function audit(
+  actor: string,
+  action: string,
+  target = "",
+  db = database(),
+) {
+  await db
     .prepare(
       "INSERT INTO audit_logs(id,actor,action,target,created_at) VALUES(?,?,?,?,?)",
     )

@@ -44,7 +44,7 @@ export async function GET() {
       {
         admin,
         emailDelivery:
-          admin.role === "SUPER_ADMIN" ? emailConfiguration() : undefined,
+          admin.role === "SUPER_ADMIN" ? await emailConfiguration() : undefined,
         payments: payments.results,
         registrations: registrations.results,
         admins: admins.results,

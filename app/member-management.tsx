@@ -5,6 +5,7 @@ import type { MemberList, RenewalList } from "../server/membership-admin";
 import type { MemberDetail } from "../server/admin-records";
 import type { Section } from "./form-config";
 import { MemberView } from "./admin-record-view";
+import { DeactivateAccountButton } from "./account-management";
 import {
   duesPlanLabel,
   duesPlans,
@@ -787,18 +788,34 @@ export default function MemberManagement({
           >
             {member.emailVerified ? "Password reset email" : "Activation email"}
           </button>
-          {superAdmin && (
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm("Change this member's sign-in access?"))
-                  void action(member, "enabled", !member.enabled);
-              }}
-            >
-              {member.enabled ? "Disable access" : "Enable access"}
-            </button>
-          )}
+          {superAdmin &&
+            (member.enabled ? (
+              <DeactivateAccountButton
+                id={member.id}
+                email={member.email}
+                name={member.name}
+                role="Member"
+                type="member"
+                onSuccess={() => {
+                  setFeedback({
+                    message: "Member account deactivated.",
+                    error: false,
+                  });
+                  setRevision((value) => value + 1);
+                }}
+              />
+            ) : (
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm("Enable this member's sign-in access?"))
+                    void action(member, "enabled", true);
+                }}
+              >
+                Enable access
+              </button>
+            ))}
         </div>
         {feedback && (
           <p role={feedback.error ? "alert" : "status"}>{feedback.message}</p>

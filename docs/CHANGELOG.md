@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 7 account lifecycle and SMTP
+
+- Added role-checked account deactivation with email confirmation, authentication revocation and preserved registration and financial history.
+- Added Super Admin SMTP settings with independent encryption, endpoint allowlisting, connection tests, test delivery and audit events. Existing notifications use the saved transporter or the server environment fallback. No schema migration.
+
 ## Phase 6 membership management
 
 - Added paginated member and renewal queries with combined filters, expiry monitoring and confirmed dues totals.

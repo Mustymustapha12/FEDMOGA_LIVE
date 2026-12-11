@@ -101,7 +101,7 @@ export async function POST(req: Request) {
         .run();
       return { id, number };
     });
-    if (emailConfiguration().configured) {
+    if ((await emailConfiguration()).configured) {
       try {
         await processMailJobs(1);
       } catch {

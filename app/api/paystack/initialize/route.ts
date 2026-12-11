@@ -1,3 +1,4 @@
+import { emailConfiguration } from "../../../../server/email";
 import { database, errorResponse, paystackKey, setting } from "../../../lib";
 import {
   normalizeRegistrationEmail,
@@ -36,10 +37,7 @@ export async function POST(req: Request) {
     if (
       mode === "live" &&
       (process.env.ALLOW_LIVE_PAYMENTS !== "true" ||
-        !process.env.SMTP_HOST ||
-        !process.env.SMTP_USER ||
-        !process.env.SMTP_PASSWORD ||
-        !process.env.SMTP_FROM)
+        !(await emailConfiguration()).configured)
     )
       throw new HttpError("Live checkout is disabled", 503);
     const amount = Number(await setting("fee", "5000")) * 100;

@@ -27,3 +27,9 @@ Phase 5 requires no DDL or backfill. The application serializes reservation, com
 ## Membership query scope
 
 The admin member list joins members to their registration as before and classifies the existing Lagos status in SQL using bound inclusive grace cutoffs. The count and page share the same filter predicates and transaction snapshot. Paid amounts sum successful dues rows per member in the selected mode, using recorded fees in kobo. Pending rows are counted separately and contribute zero to paid totals. Coverage is derived from successful rows with stored dates. The renewal ledger joins each dues row to its owning member and retains its provider or external bank reference. The new listing and ledger require no DDL, indexes, or backfill. The queries were exercised on MySQL 8.4 staging.
+
+## Account deactivation and SMTP settings
+
+No new tables or columns were added. Deactivation retains the existing `admins` and `members` rows, changes active/enabled flags and revokes credentials. Only the target's authentication session rows are removed. Unused member token rows are retained with a consumption timestamp. Foreign keys remain intact and the deactivation transaction never invokes parent deletion. Audit targets identify the account type and ID.
+
+The `settings` row `smtp_configuration` holds a revision and an AES-256-GCM encrypted SMTP configuration envelope, including authentication credentials. `smtp_connection_test` stores connection result and timestamps by revision. The separate SMTP key lives in the server secret store. SMTP changes and tests append scoped events to the existing audit table without recording credentials or message recipients.

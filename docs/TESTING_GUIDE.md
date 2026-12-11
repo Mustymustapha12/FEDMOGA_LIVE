@@ -33,3 +33,9 @@ With the HTTP opt-in enabled, `tests/views.test.ts` exercises Admin and Super Ad
 ## Phase 6 membership management
 
 `tests/membership-management.test.ts` covers Lagos midnight and calendar boundaries, then uses the HTTP opt-in with synthetic members to test combined server filters, literal search, counts, pagination, empty histories, and role restrictions. It verifies no accrual from pending or unapproved payments, mocked Paystack confirmation and retry, traceable approved bank transfers, early/expired renewals, and parity with the existing grace-aware status function. As with the other HTTP suites, use a newly initialized disposable `fedmoga_test` database.
+
+## Phase 7 account and SMTP checks
+
+`tests/admin-accounts.test.ts` exercises role boundaries, the last-Super-Admin rule on the fresh test installation, exact email confirmation, session and token revocation, and history preservation. It uses actual admin and member sessions against the isolated app. Run it with a fresh disposable database alongside the existing suites.
+
+`tests/smtp-admin.test.ts` also requires the loopback STARTTLS sink on port 3465, `FEDMOGA_SMTP_TEST_CAPTURE_PATH` and `FEDMOGA_SMTP_TEST_PASSWORD`. The sink accepts test-only authentication, records synthetic recipient and subject markers, rejects a connection test when a file named after the capture path with a `.reject` suffix is present, and discards messages locally. Configure the matching server-side test allowlist and trust the sink certificate in the test process. The suite verifies stored ciphertext, credential omission, previous-key decryption, safe failed saves and tests, and delivery via the existing queue. These test fixtures must stay outside production.

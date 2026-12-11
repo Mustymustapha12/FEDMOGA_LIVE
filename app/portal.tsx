@@ -6,6 +6,8 @@ import MemberManagement, { type MemberCohort } from "./member-management";
 import AdminDashboard from "./dashboard";
 import PublicHeader from "./public-header";
 import AdminNavigation from "./admin-navigation";
+import MemberAccounts, { DeactivateAccountButton } from "./account-management";
+import SmtpAdmin from "./smtp-admin";
 import MemberReport from "./member-report";
 import { RegistrationView } from "./admin-record-view";
 import DuplicateReviewPanel from "./duplicate-review";
@@ -62,7 +64,6 @@ type State = {
   liveSecretSaved: boolean;
   paystackMode: string;
   liveAllowed: boolean;
-  emailDelivery?: { configured: boolean; missing: string[] };
 };
 import { defaultSections as defaults } from "./form-config";
 const money = (v: number) => "₦" + Number(v).toLocaleString("en-NG");
@@ -445,7 +446,6 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
         {adminPage && state && (
           <AdminNavigation
             tab={tab}
-            superAdmin={state.admin.role === "SUPER_ADMIN"}
             onSelect={(key) => {
               setTab(key);
               if (key === "memberships") setMemberCohort("all");
@@ -1026,41 +1026,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                       >
                         {state.admin.role === "SUPER_ADMIN" && (
                           <>
-                            <div className="card">
-                              <h2>Email delivery</h2>
-                              <p>
-                                {state.emailDelivery?.configured
-                                  ? "SMTP settings are present. Send a test email to verify them."
-                                  : "Missing environment variables: " +
-                                    state.emailDelivery?.missing.join(", ")}
-                              </p>
-                              <p>
-                                Configure SMTP_HOST, SMTP_PORT, SMTP_USER,
-                                SMTP_PASSWORD and SMTP_FROM in Hostinger, then
-                                redeploy. Use your email mailbox password.
-                              </p>
-                              <button
-                                onClick={async (e) => {
-                                  const button = e.currentTarget;
-                                  button.disabled = true;
-                                  try {
-                                    const result = await api(
-                                      "/api/admin/email/test",
-                                      {},
-                                    );
-                                    setNotice(result.message);
-                                  } catch (error) {
-                                    setNotice(
-                                      "Error: " + (error as Error).message,
-                                    );
-                                  } finally {
-                                    button.disabled = false;
-                                  }
-                                }}
-                              >
-                                Send test email to my account
-                              </button>
-                            </div>
+                            <SmtpAdmin />
                             <form
                               className="card"
                               onSubmit={async (e) => {
@@ -1212,6 +1178,9 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         )}
                       </div>
                     )}
+                    {tab === "users" && (
+                      <MemberAccounts actorEmail={state.admin.email} />
+                    )}
                     {tab === "users" && state.admin.role === "SUPER_ADMIN" && (
                       <>
                         <div className="card">
@@ -1301,6 +1270,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                   <td>{a.active ? "Active" : "Inactive"}</td>
                                   <td className="button-row">
                                     <button
+                                      disabled={a.id === state.admin.id}
                                       className="secondary"
                                       onClick={() =>
                                         changeAdmin(
@@ -1314,14 +1284,36 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                                     >
                                       Change role
                                     </button>
-                                    <button
-                                      className="secondary"
-                                      onClick={() =>
-                                        changeAdmin(a, a.role, !a.active)
-                                      }
-                                    >
-                                      {a.active ? "Deactivate" : "Activate"}
-                                    </button>
+                                    {a.id !== state.admin.id &&
+                                      (a.active ? (
+                                        <DeactivateAccountButton
+                                          id={a.id}
+                                          email={a.email}
+                                          role={
+                                            a.role === "SUPER_ADMIN"
+                                              ? "Super Admin"
+                                              : "Admin"
+                                          }
+                                          type="admin"
+                                          onSuccess={() => {
+                                            setNotice(
+                                              a.email + " was deactivated.",
+                                            );
+                                            void refresh().catch((error) =>
+                                              setNotice(String(error)),
+                                            );
+                                          }}
+                                        />
+                                      ) : (
+                                        <button
+                                          className="secondary"
+                                          onClick={() =>
+                                            changeAdmin(a, a.role, true)
+                                          }
+                                        >
+                                          Activate
+                                        </button>
+                                      ))}
                                   </td>
                                 </tr>
                               ))}

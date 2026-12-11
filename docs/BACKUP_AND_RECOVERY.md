@@ -29,3 +29,9 @@ mysql --host=127.0.0.1 --port=3307 --user=staging_restore --password \
 Before any approved database change, require a named operator, agreed recovery point and retention, an encrypted recent backup, a verified isolated restore and a previous deployable app revision. Require approval before creating or restoring production backups. Use approved sanitized data if synthetic rehearsals do not answer a migration question.
 
 Prefer application rollback when schema compatibility permits. A database restore after transactions have arrived requires an approved write strategy and reconciliation of intervening payments, registration completions, renewals, references and queued mail. Never overwrite an active ledger with an older snapshot without that reconciliation and explicit approval. Avoid destructive schema changes and cascade-based account removal.
+
+## SMTP and account recovery
+
+A database snapshot includes encrypted SMTP configuration and account deactivation state. Record which secret-manager key versions correspond to each backup. Store independent key backups with restricted access outside the database backup location. In an isolated restore, use the key that encrypted the saved SMTP row, and use an approved mail sink before enabling any outbound jobs.
+
+If a key is lost, the encrypted SMTP credentials are unrecoverable without the matching recovery key or an earlier recoverable snapshot. An authorized operator must restore matching configuration and key material together or explicitly reset the saved SMTP configuration and enter new credentials. Keep live mail disabled during restoration and repeat connection and delivery verification before returning to service. Do not restore an older full database to reactivate an account or recover a single SMTP setting. Use the account reactivation workflow or an authorized targeted configuration recovery so later payments and audit events remain intact.
