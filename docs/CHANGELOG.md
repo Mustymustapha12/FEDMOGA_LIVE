@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 5 duplicate registration review
+
+- Added normalized contact and personal-detail review in Registrations, with audited outcomes and links to both record Views.
+- Serialized checkout reservations and registration completion to prevent duplicate payment initialization and submissions while preserving original continuation. No schema or historical record changes.
+
 ## Phase 4 record Views
 
 - Added Admin and Super Admin registration and member detail dialogs with direct ID lookups, verified references, linked histories and existing role-specific actions.

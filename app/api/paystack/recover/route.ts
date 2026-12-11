@@ -1,4 +1,5 @@
 import { database, errorResponse } from "../../../lib";
+import { normalizeRegistrationEmail } from "../../../registration-identity";
 import {
   readJson,
   rateLimit,
@@ -9,21 +10,19 @@ import { registrationToken } from "../../../../server/manual-payments";
 export async function POST(req: Request) {
   try {
     const { email, reference } = await readJson(req);
+    const normalized = normalizeRegistrationEmail(email);
     if (
-      !validEmail(email) ||
+      !validEmail(normalized) ||
       typeof reference !== "string" ||
       !/^FEDMOGA-[A-Za-z0-9-]{12,80}$/.test(reference)
     )
       throw new HttpError("Enter your payment email and reference");
-    const normalized = (email as string).trim().toLowerCase();
     await rateLimit("recover:" + normalized, 10, 3600_000);
     const p = await database()
-      .prepare(
-        "SELECT id FROM payments WHERE email=? AND reference=? AND completed=0",
-      )
-      .bind(normalized, reference)
-      .first();
-    if (!p)
+      .prepare("SELECT email FROM payments WHERE reference=? AND completed=0")
+      .bind(reference)
+      .first<{ email: string }>();
+    if (!p || normalizeRegistrationEmail(p.email) !== normalized)
       throw new HttpError(
         "No unfinished payment matches that email and reference. Check your details or contact FEDMOGA.",
         404,

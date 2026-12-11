@@ -779,3 +779,20 @@ input[readonly] {
 .record-renewals {
   overflow-wrap: anywhere;
 }
+
+.duplicate-pair {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.duplicate-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 16px;
+}
+.duplicate-pair form {
+  align-items: end;
+}
+.duplicate-pair form label,
+.duplicate-pair form select {
+  margin: 0;
+}

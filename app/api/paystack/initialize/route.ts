@@ -1,5 +1,13 @@
 import { database, errorResponse, paystackKey, setting } from "../../../lib";
 import {
+  normalizeRegistrationEmail,
+  normalizeRegistrationPhone,
+} from "../../../registration-identity";
+import {
+  assertRegistrationAvailable,
+  registrationTransaction,
+} from "../../../../server/registration-duplicates";
+import {
   readJson,
   HttpError,
   rateLimit,
@@ -9,19 +17,18 @@ import {
 export async function POST(req: Request) {
   try {
     const input = await readJson(req),
-      name = String(input.name || "").trim(),
-      email = String(input.email || "")
-        .trim()
-        .toLowerCase(),
-      phone = String(input.phone || "").trim();
+      name = typeof input.name === "string" ? input.name.trim() : "",
+      email = normalizeRegistrationEmail(input.email),
+      phone = typeof input.phone === "string" ? input.phone.trim() : "";
     if (
       name.length < 2 ||
       name.length > 160 ||
       !validEmail(email) ||
-      phone.length < 7 ||
-      phone.length > 30
+      !normalizeRegistrationPhone(phone)
     )
-      throw new HttpError("Enter valid payer details");
+      throw new HttpError(
+        "Enter your full name, a valid email and a telephone number with its area or country code.",
+      );
     await rateLimit("checkout:" + email, 10);
     const mode = await setting("paystack_mode", "test");
     if (mode !== "test" && mode !== "live")
@@ -42,24 +49,27 @@ export async function POST(req: Request) {
       id = crypto.randomUUID(),
       reference = "FEDMOGA-" + crypto.randomUUID(),
       callback = new URL("/api/paystack/callback", appOrigin()).toString();
-    await database()
-      .prepare(
-        "INSERT INTO payments(id,full_name,email,phone,amount,status,created_at,completed,reference,mode,amount_kobo) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-      )
-      .bind(
-        id,
-        name,
-        email,
-        phone,
-        amount / 100,
-        "PENDING",
-        new Date().toISOString(),
-        0,
-        reference,
-        mode,
-        amount,
-      )
-      .run();
+    await registrationTransaction(async (db) => {
+      await assertRegistrationAvailable(db, mode, { name, email, phone });
+      await db
+        .prepare(
+          "INSERT INTO payments(id,full_name,email,phone,amount,status,created_at,completed,reference,mode,amount_kobo) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(
+          id,
+          name,
+          email,
+          phone,
+          amount / 100,
+          "PENDING",
+          new Date().toISOString(),
+          0,
+          reference,
+          mode,
+          amount,
+        )
+        .run();
+    });
     const response = await fetch(
       "https://api.paystack.co/transaction/initialize",
       {
@@ -86,7 +96,7 @@ export async function POST(req: Request) {
       !result.data?.authorization_url
     )
       throw new HttpError(
-        "Paystack could not start checkout. Please try again.",
+        "Paystack could not confirm checkout. Contact FEDMOGA before starting another payment.",
         502,
       );
     const url = new URL(result.data.authorization_url);

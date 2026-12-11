@@ -98,19 +98,45 @@ export function database(connection?: PoolConnection) {
 }
 export async function transaction<T>(
   work: (db: ReturnType<typeof database>) => Promise<T>,
+  lock?: string,
 ): Promise<T> {
   await ensureDatabase();
   const connection = await getPool().getConnection();
+  let locked = false;
   try {
+    if (lock) {
+      const [[result]] = await connection.query<RowDataPacket[]>(
+        "SELECT GET_LOCK(?,5) AS acquired",
+        [lock],
+      );
+      if (result.acquired !== 1)
+        throw new Error("Could not obtain transaction lock");
+      locked = true;
+    }
     await connection.beginTransaction();
-    const result = await work(database(connection));
-    await connection.commit();
-    return result;
-  } catch (e) {
-    await connection.rollback();
-    throw e;
+    try {
+      const result = await work(database(connection));
+      await connection.commit();
+      return result;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    }
   } finally {
-    connection.release();
+    let reusable = true;
+    if (locked) {
+      try {
+        const [[result]] = await connection.query<RowDataPacket[]>(
+          "SELECT RELEASE_LOCK(?) AS released",
+          [lock],
+        );
+        reusable = result.released === 1;
+      } catch {
+        reusable = false;
+      }
+    }
+    if (reusable) connection.release();
+    else connection.destroy();
   }
 }
 export async function audit(actor: string, action: string, target = "") {

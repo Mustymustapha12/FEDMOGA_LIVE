@@ -1,3 +1,5 @@
+import { normalizeRegistrationEmail } from "../app/registration-identity";
+import { registrationTransaction } from "./registration-duplicates";
 import { randomBytes } from "node:crypto";
 import { database, transaction } from "./database";
 import { HttpError, validEmail, appOrigin } from "./security";
@@ -13,9 +15,7 @@ export type ManualEntry = {
 };
 export function validateManualEntry(value: any): ManualEntry {
   const name = String(value?.name || "").trim(),
-    email = String(value?.email || "")
-      .trim()
-      .toLowerCase(),
+    email = normalizeRegistrationEmail(value?.email),
     phone = String(value?.phone || "").trim(),
     amount = String(value?.amount || "").trim(),
     paidDate = String(value?.paidDate || "").trim(),
@@ -111,7 +111,7 @@ export async function approveManualPayments(
     throw new HttpError("Choose test or live records");
   const entries = await reviewManualEntries(values);
   try {
-    return await transaction(async (db) => {
+    return await registrationTransaction(async (db) => {
       const results = [];
       for (const entry of entries) {
         await checkDuplicate(entry, db);

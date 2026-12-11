@@ -17,3 +17,9 @@
 | `audit_logs`, `rate_limits` | Recorded actions and throttling counters. |
 
 Event timestamps are stored as UTC ISO strings. Dues coverage dates are date-only values interpreted using the Lagos calendar. Preserve both types. Before imposing new identity uniqueness, inventory duplicates against an authorized read-only dataset and review historical collisions with their payment and registration relationships. No historical merge or deletion is approved. Deactivate accounts while retaining their parent rows.
+
+## Registration identity and duplicate reviews
+
+The schema separates payer email/phone/name from registration form answers and member account email/phone/name. Admin accounts have independent IDs and an email unique within `admins`. Members are linked through unique `registration_id` and unique `(email, mode)`. Payment references, continuation hashes, manual external references, registration numbers and a registration's payment ID already have uniqueness constraints. Neither payer email nor phone has a corresponding unique key.
+
+Phase 5 requires no DDL or backfill. The application serializes reservation, completion and manual receipt writes using a schema-scoped MySQL named lock on the same connection as the write transaction. The lock is obtained before the transaction starts, released after commit or rollback, and is separate from the payment row lock used at completion. Provider calls occur outside the lock. The existing audit table appends duplicate outcomes with the actor, timestamp and a deterministic hash of the two payment IDs. Reviews do not rewrite historical rows. This guard assumes application writers share the same writable MySQL server and participate in the lock. Mode-scoped candidate evaluation scans existing identities without an indexed normalized projection.

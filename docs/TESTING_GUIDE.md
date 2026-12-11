@@ -25,3 +25,7 @@ The [Phase 3 staging record](STAGING_VERIFICATION.md) records successful runs of
 ## Phase 4 record Views
 
 With the HTTP opt-in enabled, `tests/views.test.ts` exercises Admin and Super Admin access, visitor and member denial even for a member's own ID, wrong ID types, malformed IDs, sanitized non-cacheable responses and the synthetic registration and dues histories. It also checks that a manual CSV preview does not create a payment. Use a fresh disposable schema for the complete integration run, since existing suites create and clean up synthetic records.
+
+## Phase 5 duplicate registration
+
+`tests/registration-duplicates.test.ts` covers normalization without database access. Its HTTP opt-in suite uses the isolated database for historical conflicts, a disabled member with different contact details, shared telephone numbers, name-only lookalikes, parallel checkout and completion requests, and original paid continuation. The test mocks provider initialization and counts calls. It verifies both administrator roles can detect and review matches, member and visitor requests are denied, and an awaiting-approval bank preview does not create a payment. Run on an empty disposable schema with the existing integration suites.

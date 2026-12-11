@@ -7,6 +7,11 @@ import PublicHeader from "./public-header";
 import AdminNavigation from "./admin-navigation";
 import MemberReport from "./member-report";
 import { RegistrationView } from "./admin-record-view";
+import DuplicateReviewPanel from "./duplicate-review";
+import {
+  normalizeRegistrationEmail,
+  normalizeRegistrationPhone,
+} from "./registration-identity";
 type Field = { id: string; label: string; type: string; required: boolean };
 type Section = { title: string; fields: Field[] };
 type Payment = {
@@ -93,6 +98,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     [checkoutReady, setCheckoutReady] = useState(false),
     [continuationToken, setContinuationToken] = useState(""),
     [loginState, setLoginState] = useState("");
+  const [duplicateReviewOpen, setDuplicateReviewOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState<
     "danger" | "success" | "warning" | "info"
   >("info");
@@ -210,10 +216,20 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     try {
       if (!checkoutReady)
         throw Error("Checkout is not configured. Please contact FEDMOGA.");
-      const result = await api("/api/paystack/initialize", payer);
+      const email = normalizeRegistrationEmail(payer.email);
+      const phone = payer.phone.trim();
+      if (!normalizeRegistrationPhone(phone))
+        throw Error(
+          "Enter a valid telephone number, including the area or country code.",
+        );
+      const result = await api("/api/paystack/initialize", {
+        ...payer,
+        email,
+        phone,
+      });
       sessionStorage.setItem(
         "fedmogaCheckout",
-        JSON.stringify({ email: payer.email, reference: result.reference }),
+        JSON.stringify({ email, reference: result.reference }),
       );
       window.location.assign(result.authorizationUrl);
     } catch (e) {
@@ -538,6 +554,8 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                     id="payer-phone"
                     required
                     type="tel"
+                    maxLength={30}
+                    autoComplete="tel"
                     value={payer.phone}
                     onChange={(e) =>
                       setPayer({ ...payer, phone: e.target.value })
@@ -735,10 +753,29 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                       <>
                         <div className="toolbar">
                           <h2>Registrations</h2>
-                          <span className="pill">
-                            {state.registrations.length} records
-                          </span>
+                          <div className="button-row">
+                            <span className="pill">
+                              {state.registrations.length} records
+                            </span>
+                            <button
+                              className="secondary"
+                              aria-expanded={duplicateReviewOpen}
+                              onClick={() =>
+                                setDuplicateReviewOpen((open) => !open)
+                              }
+                            >
+                              {duplicateReviewOpen
+                                ? "Close duplicate review"
+                                : "Review possible duplicates"}
+                            </button>
+                          </div>
                         </div>
+                        {duplicateReviewOpen && (
+                          <DuplicateReviewPanel
+                            initialMode={state.paystackMode}
+                            onView={setRecordKey}
+                          />
+                        )}
                         <MemberReport
                           rows={state.registrations}
                           title="Registrations report"

@@ -20,7 +20,7 @@ Registration fees and dues are separate. Dues coverage extends from the day afte
 ## Ordered continuation
 
 1. Review Phase 2. Establish disposable MySQL staging, verify isolation and rehearse backup and recovery with synthetic data. Run the five skipped integration suites and capture baseline UI behavior.
-2. Phase 4 repaired and verified both record Views. After Phase 4 approval, align the approved menu, add the combined registration filters and pagination, and review duplicates before introducing any constraints.
+2. Phase 4 repaired both record Views. Phase 5 added duplicate review and prevention without new constraints. The approved navigation alignment and unified registration filters and pagination are still pending.
 3. Improve member listing, dues and renewals while preserving financial and calendar invariants. Add audited account removal safeguards and Super Admin SMTP settings. Finish reports and reminder eligibility, preview, dedupe and outcome tracking.
 4. Run full regression and role tests, update docs and push reviewed logical commits to the development branch. Approval is required for any merge or deployment. Domain migration is out of scope.
 
@@ -31,3 +31,7 @@ Production schema drift, duplicate counts, exact bank-transfer intake before app
 ## Phase 3 result
 
 The [staging verification record](STAGING_VERIFICATION.md) documents the disposable MySQL instance, successful integration runs, mail sink and backup/restore/rollback rehearsal. See the [registration](REGISTRATION_WORKFLOW.md) and [membership](MEMBERSHIP_WORKFLOW.md) guides for the completed Phase 4 Views and the limitations on unlinked payment history.
+
+## Phase 5 result
+
+Read the [duplicate workflow and synthetic audit](REGISTRATION_WORKFLOW.md) before editing identity, payment initialization, registration completion or manual bank approval. Retain the shared MySQL lock across those write paths. A shared telephone alone is a review signal. Payer, submitted form and member contacts are independent evidence. Never release historical identifiers or reinterpret an audit outcome as permission to alter ownership or financial records.
