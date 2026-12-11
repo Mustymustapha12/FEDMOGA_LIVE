@@ -317,6 +317,7 @@ test(
       assert.deepEqual(active.currentPeriod, {
         start: addDays(date, -2),
         end: currentEnd,
+        plan: "monthly",
       });
       assert.ok(
         active.dues.some(

@@ -11,9 +11,12 @@ import {
 import type { MemberDetail, RegistrationDetail } from "../server/admin-records";
 import { reportAnswers } from "./report-data";
 
-const money = (n: number) => "₦" + n.toLocaleString("en-NG");
-const planLabel = (plan: string) =>
-  plan === "annually" ? "Annual" : plan[0]?.toUpperCase() + plan.slice(1);
+import {
+  duesPlanLabel as planLabel,
+  naira as money,
+  memberPaymentStatus,
+} from "./membership-display";
+
 const paymentStatus = (status: string) =>
   status === "SUCCESS"
     ? "Paid"
@@ -450,16 +453,21 @@ export function MemberView({
         revision={revision}
       >
         {(detail) => {
-          const { member, status, plan, outstanding, currentPeriod, dues } =
-            detail;
-          const currentPayment =
-            status === "active"
-              ? "Up to date"
-              : dues.some((entry) => entry.status === "PENDING")
-                ? "Payment pending"
-                : outstanding > 0
-                  ? "Dues outstanding"
-                  : "No outstanding balance";
+          const {
+            member,
+            status,
+            plan,
+            outstanding,
+            currentPeriod,
+            dues,
+            amountPaid,
+            pendingPayments,
+          } = detail;
+          const currentPayment = memberPaymentStatus(
+            status,
+            outstanding,
+            pendingPayments,
+          );
           return (
             <>
               <section className="record-section">
@@ -478,16 +486,20 @@ export function MemberView({
                       "Email verification",
                       member.emailVerified ? "Verified" : "Unverified",
                     ],
-                    ["Dues plan", planLabel(plan)],
+                    ["Renewal plan", planLabel(plan)],
                     [
                       "Current dues period",
                       currentPeriod
-                        ? date(currentPeriod.start) +
+                        ? planLabel(currentPeriod.plan) +
+                          " · " +
+                          date(currentPeriod.start) +
                           " – " +
                           date(currentPeriod.end)
                         : "No current period recorded",
                     ],
                     ["Current payment status", currentPayment],
+                    ["Amount paid for dues", money(amountPaid)],
+                    ["Pending dues payments", pendingPayments],
                     ["Outstanding balance", money(outstanding)],
                     ["Membership expiry", date(member.paidUntil)],
                   ]}

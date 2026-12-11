@@ -1,6 +1,8 @@
 # Navigation guide
 
-The current admin sidebar is defined in `app/admin-navigation.tsx` and content is routed through `app/portal.tsx`. Registrations includes Paid Registrations, Pending Payment, Paid — Finish Registration, Payment History, Approve Previous Payment, Reports & Export and Registration Form. Memberships includes All Members & Dues, Settings and Reports & Export. Administration includes Registration / Paystack Settings, My Account and Admin Users. The sidebar hides Admin Users from ordinary Admins. Sign-in is at `/login` and members use `/member`.
+The current admin sidebar is defined in `app/admin-navigation.tsx` and content is routed through `app/portal.tsx`. Registrations includes Paid Registrations, Pending Payment, Paid — Finish Registration, Payment History, Approve Previous Payment, Reports & Export and Registration Form. Members now includes All Members, Dues & Renewals and Reports & Export. Administration includes Registration / Paystack Settings, Membership Settings, My Account and Admin Users. The sidebar hides Admin Users from ordinary Admins. Sign-in is at `/login` and members use `/member`.
+
+All Members contains the status, renewal plan, expiry and contact filters. Dues & Renewals links directly to filtered member groups for expiry and dues monitoring, and to Membership Settings for prices, grace days and bank approvals.
 
 ## Approved target
 

@@ -29,3 +29,7 @@ With the HTTP opt-in enabled, `tests/views.test.ts` exercises Admin and Super Ad
 ## Phase 5 duplicate registration
 
 `tests/registration-duplicates.test.ts` covers normalization without database access. Its HTTP opt-in suite uses the isolated database for historical conflicts, a disabled member with different contact details, shared telephone numbers, name-only lookalikes, parallel checkout and completion requests, and original paid continuation. The test mocks provider initialization and counts calls. It verifies both administrator roles can detect and review matches, member and visitor requests are denied, and an awaiting-approval bank preview does not create a payment. Run on an empty disposable schema with the existing integration suites.
+
+## Phase 6 membership management
+
+`tests/membership-management.test.ts` covers Lagos midnight and calendar boundaries, then uses the HTTP opt-in with synthetic members to test combined server filters, literal search, counts, pagination, empty histories, and role restrictions. It verifies no accrual from pending or unapproved payments, mocked Paystack confirmation and retry, traceable approved bank transfers, early/expired renewals, and parity with the existing grace-aware status function. As with the other HTTP suites, use a newly initialized disposable `fedmoga_test` database.

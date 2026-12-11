@@ -98,6 +98,7 @@ type DuesHistoryEntry = {
   feeKobo: number | string;
   chargedKobo: number | string | null;
   source: string;
+  mode: string;
   status: string;
   periodStart: string | null;
   periodEnd: string | null;
@@ -140,7 +141,7 @@ export async function memberDetail(id: string) {
     db
       .prepare(
         `SELECT id, reference, external_reference AS externalReference, plan,
-                       amount_kobo AS feeKobo, charged_kobo AS chargedKobo, source, status,
+                       amount_kobo AS feeKobo, charged_kobo AS chargedKobo, source, mode, status,
                        period_start AS periodStart, period_end AS periodEnd,
                        approved_by AS approvedBy, created_at AS createdAt, paid_at AS paidAt
                 FROM dues_payments WHERE member_id=? ORDER BY created_at DESC, id DESC`,
@@ -161,7 +162,19 @@ export async function memberDetail(id: string) {
     : "monthly";
   const outstanding =
     member.enabled && status !== "active" ? config.prices[plan] : 0;
-  const currentPeriod = history.results.find(
+  const modeHistory = history.results.filter(
+    (payment) => payment.mode === member.mode,
+  );
+  const amountPaid =
+    modeHistory.reduce(
+      (total, payment) =>
+        total + (payment.status === "SUCCESS" ? Number(payment.feeKobo) : 0),
+      0,
+    ) / 100;
+  const pendingPayments = modeHistory.filter(
+    (payment) => payment.status === "PENDING",
+  ).length;
+  const currentPeriod = modeHistory.find(
     (payment) =>
       payment.status === "SUCCESS" &&
       payment.periodStart !== null &&
@@ -175,8 +188,14 @@ export async function memberDetail(id: string) {
     status,
     plan,
     outstanding,
+    amountPaid,
+    pendingPayments,
     currentPeriod: currentPeriod
-      ? { start: currentPeriod.periodStart, end: currentPeriod.periodEnd }
+      ? {
+          start: currentPeriod.periodStart,
+          end: currentPeriod.periodEnd,
+          plan: currentPeriod.plan,
+        }
       : null,
     dues: history.results,
   };

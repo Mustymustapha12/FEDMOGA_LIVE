@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import ManualPayments from "./manual-payments";
 import MembershipAdmin from "./membership-admin";
+import MemberManagement, { type MemberCohort } from "./member-management";
 import AdminDashboard from "./dashboard";
 import PublicHeader from "./public-header";
 import AdminNavigation from "./admin-navigation";
@@ -98,6 +99,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     [checkoutReady, setCheckoutReady] = useState(false),
     [continuationToken, setContinuationToken] = useState(""),
     [loginState, setLoginState] = useState("");
+  const [memberCohort, setMemberCohort] = useState<MemberCohort>("all");
   const [duplicateReviewOpen, setDuplicateReviewOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState<
     "danger" | "success" | "warning" | "info"
@@ -446,6 +448,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
             superAdmin={state.admin.role === "SUPER_ADMIN"}
             onSelect={(key) => {
               setTab(key);
+              if (key === "memberships") setMemberCohort("all");
               setRecordKey(null);
               setNotice("");
             }}
@@ -731,7 +734,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                     {tab === "reports" && (
                       <MembershipAdmin
                         superAdmin={state.admin.role === "SUPER_ADMIN"}
-                        reportsOnly
+                        section="reports"
                         onNotice={setNotice}
                       />
                     )}
@@ -739,7 +742,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                       <MembershipAdmin
                         key="membership-settings"
                         superAdmin={state.admin.role === "SUPER_ADMIN"}
-                        settingsOnly
+                        section="settings"
                         onNotice={setNotice}
                       />
                     )}
@@ -888,12 +891,27 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         </div>
                       </>
                     )}
-                    {(tab === "memberships" || tab === "abandoned") && (
+                    {(tab === "memberships" || tab === "duesRenewals") && (
+                      <MemberManagement
+                        key={tab + memberCohort}
+                        section={tab === "memberships" ? "members" : "renewals"}
+                        initialCohort={memberCohort}
+                        form={form}
+                        superAdmin={state.admin.role === "SUPER_ADMIN"}
+                        openMembers={(cohort) => {
+                          setMemberCohort(cohort);
+                          setTab("memberships");
+                        }}
+                        openSettings={() => setTab("membershipSettings")}
+                        onNotice={setNotice}
+                      />
+                    )}
+                    {tab === "abandoned" && (
                       <MembershipAdmin
                         key={tab}
                         form={form}
                         superAdmin={state.admin.role === "SUPER_ADMIN"}
-                        pendingOnly={tab === "abandoned"}
+                        section="pending"
                         onNotice={setNotice}
                       />
                     )}

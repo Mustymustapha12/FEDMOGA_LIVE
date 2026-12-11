@@ -14,10 +14,10 @@ export const adminGroups = [
     },
   },
   {
-    title: "Memberships",
+    title: "Members",
     items: {
-      memberships: "All Members & Dues",
-      membershipSettings: "Settings",
+      memberships: "All Members",
+      duesRenewals: "Dues & Renewals",
       reports: "Reports & Export",
     },
   },
@@ -25,6 +25,7 @@ export const adminGroups = [
     title: "Administration",
     items: {
       settings: "Registration / Paystack Settings",
+      membershipSettings: "Membership Settings",
       account: "My Account",
       users: "Admin Users",
     },

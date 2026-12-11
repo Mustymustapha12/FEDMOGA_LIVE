@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 6 membership management
+
+- Added paginated member and renewal queries with combined filters, expiry monitoring and confirmed dues totals.
+- Expanded the member profile and retained the existing dues settings and approval tools. No schema or financial calculation changes.
+
 ## Phase 5 duplicate registration review
 
 - Added normalized contact and personal-detail review in Registrations, with audited outcomes and links to both record Views.
