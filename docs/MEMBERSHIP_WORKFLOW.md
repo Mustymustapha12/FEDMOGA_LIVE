@@ -1,0 +1,9 @@
+# Membership workflow
+
+Successful registration attempts to create a member record. An existing member with the same email and mode is kept. Activation or password reset uses a private emailed link. Super Admin can backfill members from existing registrations. The member portal shows personal dues and permits a member to initiate renewal. Admins can approve manual dues with confirmation and a unique external reference.
+
+`server/calendar.ts` uses today's date in Africa/Lagos. Monthly closes at month-end, quarterly at calendar quarter-end, and annual on December 31. When early, coverage starts the day after paid-through. Otherwise it starts on the Lagos date of finalization. Coverage ends on the plan's next applicable calendar boundary. Zero-priced plans are disabled for checkout. There are no automatic recurring deductions.
+
+An enabled member paid through today or later is active. Otherwise the grace anchor is the day after paid-through, or the UTC registration-derived creation date prefix when no payment exists. The member is overdue through the anchor plus configured grace days, inclusive, then inactive. A disabled member is inactive immediately. The source defaults grace to 30 days. Preserve current boundary behavior and test it around Lagos midnight, month and quarter ends, and leap years.
+
+`server/dues.ts` locks the member then the payment, returns an already successful payment without another extension, and updates coverage and queues a receipt in the same transaction. The admin outstanding estimate sums one next renewal at current prices for enabled members outside active status. It does not calculate historical arrears. Full member profile, dues-period and expiry filters, and per-member paid/outstanding presentation are pending. Validate the intended meaning of owing before changing financial semantics.

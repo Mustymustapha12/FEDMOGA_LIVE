@@ -1,0 +1,15 @@
+# Navigation guide
+
+The current admin sidebar is defined in `app/admin-navigation.tsx` and content is routed through `app/portal.tsx`. Registrations includes Paid Registrations, Pending Payment, Paid — Finish Registration, Payment History, Approve Previous Payment, Reports & Export and Registration Form. Memberships includes All Members & Dues, Settings and Reports & Export. Administration includes Registration / Paystack Settings, My Account and Admin Users. The sidebar hides Admin Users from ordinary Admins. Sign-in is at `/login` and members use `/member`.
+
+## Approved target
+
+| Section | Entries |
+| --- | --- |
+| Dashboard | Overview, Pending tasks, Important figures |
+| Registrations | All Registrations, Pending & Incomplete, Previous Payments to Approve, Reports & Export, Registration Form |
+| Members | All Members, Dues & Renewals, Reports & Export |
+| Administration | Registration & Payment Settings, Membership Settings, Admin Users, My Account |
+| Session | Sign Out |
+
+In the target design, payment method and status are filters in All Registrations, and payment history appears within the individual record. Reuse the existing manual approval workflow and preserve relevant permissions, layouts and branding.

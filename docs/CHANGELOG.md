@@ -1,0 +1,14 @@
+# Changelog
+
+## Phase 2 documentation
+
+- Added the source-backed technical handover, operating guides and permanent repository development rules.
+- Recorded verified workflow behavior, pending requirements, staging alternatives and backup and rollback procedures.
+- This documentation revision changes no application code, schema or financial calculations.
+
+## Audited source baseline
+
+- `2b3ca6d` — Unify sign-in, group dashboard menus and fix all member export numbering.
+- `e211d81` — Brand all emails, lock payment identity and add sidebar dashboards and filtered reports.
+- `022b25a` — Add FEDMOGA V2 member accounts, calendar dues and renewal administration.
+- `6dade67` — Initialize FEDMOGA V2 repository.

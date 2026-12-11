@@ -1,0 +1,12 @@
+# User roles and permissions
+
+| Role | Current access |
+| --- | --- |
+| Public | Read published registration configuration, start checkout, recover or continue registration through the relevant credential and identity checks, and request member activation or reset. |
+| Member | Use a verified, enabled member account to see personal state and start and verify owned dues payments. Expired dues do not by themselves disable account sign-in. |
+| Admin | Read admin records, configure registration fee and form and dues settings, approve single historical registration payments and manual dues, resend or remind, and initiate member activation/reset. |
+| Super Admin | Admin capabilities plus Paystack configuration, historical payment CSV preview and bulk approval, admin account creation and updates, member enable/disable and backfill, SMTP test and queue processing, and guarded test-data cleanup. |
+
+`server/auth.ts` and `server/member-auth.ts` use separate opaque session cookies with stored token hashes, eight-hour expiration, HttpOnly, SameSite=Lax and Secure in production. Server checks enforce enabled/active state and matching auth versions. Password verification uses salted scrypt. JSON write handlers use the shared request-origin validation where they call `readJson`. Provider webhooks and bearer-protected jobs use separate authentication.
+
+Admin updates use a transaction and a role-set lock to safeguard the last active Super Admin. Member enable/disable increments the auth version. The requested account-removal action, self-removal guard and Admin authority over member removal are planned. Preserve the existing hierarchy and financial history, audit the actor, target, timestamp and outcome, and verify authorization through direct requests.

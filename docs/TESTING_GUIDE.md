@@ -1,0 +1,21 @@
+# Testing guide
+
+Use the repository's locked dependencies and Node.js >=22.13.
+
+```sh
+npm ci
+npm test
+npm run typecheck
+npm run build
+git diff --check
+```
+
+The test command uses Node's runner with tsx and serial test files. The project has a formatter script, no separate lint script and no standalone migration suite. The Phase 1 baseline completed with 16 tests passed, 5 skipped, and typecheck and build passed.
+
+## Opt-in integration coverage
+
+- `FEDMOGA_RUN_DB_TESTS=true` enables the direct MySQL suite. It requires a disposable schema ending in `_test`. It writes settings and payment records and mocks provider and mail calls in-process.
+- `FEDMOGA_APP_TEST_URL` enables HTTP suites. Start a separate app on the same disposable test database and provide matching database configuration, APP_URL and synthetic bootstrap credentials to the test process. Use production-mode cookies over staging HTTPS for the Secure cookie test. Node's test process does not load Next.js environment files automatically.
+- Run the HTTP and direct MySQL suites separately against independently reset disposable environments when diagnosing failures. The direct suite mutates checkout settings. The HTTP suites include destructive test-data cleanup and must never target a database containing real records. Omit both opt-ins for a database-free run.
+
+Before feature work, capture integration results for authentication, direct authorization, Paystack verification and webhook, manual approvals, activation, dues and cleanup. Subsequent QA must also cover navigation and responsive UI, exact IDs for Views, simultaneous duplicate attempts, all-page exports, account removal protections, SMTP restrictions and reminders in a mail sink. Rehearse any future schema changes on staging and retain migration and rollback results. None of the skipped suites or browser scenarios can be counted as passing from the baseline.

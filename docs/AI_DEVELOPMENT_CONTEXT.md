@@ -1,0 +1,29 @@
+# Technical handover
+
+The source of truth is `Mustymustapha12/FEDMOGA_LIVE`. Phase 1 audited `main` at `2b3ca6ddbabbb8b6fd4438596fa0dd8a38f7f4b5`. Phase 2 documents that application on `codex/admin-improvements`. Start with [AGENTS.md](../AGENTS.md). Recheck origin, branch and source before changing behavior.
+
+| Read | Use it for |
+| --- | --- |
+| [Project overview](PROJECT_OVERVIEW.md), [architecture](SYSTEM_ARCHITECTURE.md) | Scope, stack, source entry points and routes. |
+| [Schema](DATABASE_SCHEMA.md), [roles](USER_ROLES_AND_PERMISSIONS.md) | Persistence, cascade paths, credentials and backend permissions. |
+| [Registration](REGISTRATION_WORKFLOW.md), [payments](PAYMENT_WORKFLOW.md), [membership](MEMBERSHIP_WORKFLOW.md) | Identity, payment verification, transfer approvals, continuation and Lagos dues rules. |
+| [Navigation](NAVIGATION_GUIDE.md), [reports](REPORTS_AND_EXPORTS.md), [email](EMAIL_AND_NOTIFICATIONS.md) | Existing screens and jobs, known defects, and approved target behavior. |
+| [Environment](ENVIRONMENT_CONFIGURATION.md), [deployment](DEPLOYMENT_GUIDE.md), [backup and recovery](BACKUP_AND_RECOVERY.md), [testing](TESTING_GUIDE.md) | Safe runtime setup, isolation, baseline checks and release gates. |
+| [Changelog](CHANGELOG.md) | Source baseline and documentation history. |
+
+## Invariants
+
+A payer's payment ID, provider reference, manual external reference, registration ID and member ID represent different records or identifiers. Keep the payment reference and approval evidence intact. Treat provider responses and transactional state as the source of payment success. Never infer success from a redirect. Keep the single-use continuation workflow for paid but incomplete users.
+
+Registration fees and dues are separate. Dues coverage extends from the day after paid-through for early renewals and otherwise starts on the Lagos date of finalization. Preserve current grace and status rules. Outstanding reporting estimates a next payment. Deactivation must preserve payment, registration, membership and audit records, particularly where parent deletion cascades.
+
+## Ordered continuation
+
+1. Review Phase 2. Establish disposable MySQL staging, verify isolation and rehearse backup and recovery with synthetic data. Run the five skipped integration suites and capture baseline UI behavior.
+2. Repair both record Views, checking authenticated roles and distinct IDs. Then align the approved menu, add the combined registration filters and pagination, and review duplicates before introducing any constraints.
+3. Improve member listing, dues and renewals while preserving financial and calendar invariants. Add audited account removal safeguards and Super Admin SMTP settings. Finish reports and reminder eligibility, preview, dedupe and outcome tracking.
+4. Run full regression and role tests, update docs and push reviewed logical commits to the development branch. Approval is required for any merge or deployment. Domain migration is out of scope.
+
+## Unknowns to resolve
+
+Production schema drift, duplicate counts, exact bank-transfer intake before approval, deployed job configuration, active backup policy and restore time have not been verified. Confirm the mapping for an awaiting-bank-approval filter and any proposed change to owing or arrears semantics before implementation. Push only to the authorized development branch. Verify the host's deployment branch before any release activity.
