@@ -1,3 +1,4 @@
+import { activeRecord } from "../../../../../server/active-records";
 import { requireAdmin, errorResponse, setting } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
 import { transaction } from "../../../../../server/database";
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     const result = await transaction(async (db) => {
       const m = await db
         .prepare(
-          "SELECT id,mode FROM members WHERE id=? AND enabled=1 FOR UPDATE",
+          `SELECT id,mode FROM members WHERE id=? AND enabled=1 AND ${activeRecord("member", "members.id")} FOR UPDATE`,
         )
         .bind(input.memberId)
         .first<{ id: string; mode: string }>();

@@ -1,9 +1,12 @@
 "use client";
 
+import RecordPagination from "./record-pagination";
+
 import { useEffect, useState, type ReactNode } from "react";
 import type { MemberList, RenewalList } from "../server/membership-admin";
 import type { MemberDetail } from "../server/admin-records";
 import type { Section } from "./form-config";
+import { DeleteEntryButton } from "./recycle-bin";
 import { MemberView } from "./admin-record-view";
 import { DeactivateAccountButton } from "./account-management";
 import {
@@ -68,58 +71,6 @@ function usePage<T>(path: string, revision: number) {
   };
 }
 
-function Pagination({
-  page,
-  size,
-  total,
-  onPage,
-  onSize,
-}: {
-  page: number;
-  size: number;
-  total?: number;
-  onPage: (page: number) => void;
-  onSize: (size: number) => void;
-}) {
-  const pages = Math.max(1, Math.ceil((total ?? 0) / size));
-  return (
-    <div className="toolbar membership-paging">
-      <p role="status">
-        {total === undefined
-          ? "Updating count…"
-          : `${total} matching records · Page ${page} of ${pages}`}
-      </p>
-      <label>
-        Per page
-        <select
-          value={size}
-          onChange={(event) => onSize(Number(event.target.value))}
-        >
-          {[10, 25, 50, 100].map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-      </label>
-      <div className="button-row">
-        <button
-          className="secondary"
-          onClick={() => onPage(Math.min(page - 1, pages))}
-          disabled={page <= 1}
-        >
-          Previous
-        </button>
-        <button
-          className="secondary"
-          onClick={() => onPage(page + 1)}
-          disabled={page >= pages}
-        >
-          Next
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function SortOrder({
   value,
   onChange,
@@ -172,10 +123,12 @@ function Directory({
   revision,
   initialCohort,
   onView,
+  onArchived,
 }: {
   revision: number;
   initialCohort: MemberCohort;
   onView: (id: string) => void;
+  onArchived: () => void;
 }) {
   const [cohort, setCohort] = useState(initialCohort);
   const [draft, setDraft] = useState(memberFilters);
@@ -330,7 +283,7 @@ function Directory({
           </button>
         </div>
       </form>
-      <Pagination
+      <RecordPagination
         page={page}
         size={size}
         total={data?.total}
@@ -343,7 +296,12 @@ function Directory({
       {feedback}
       {data &&
         (data.members.length ? (
-          <div className="table-wrap">
+          <div
+            className="table-wrap record-scroll"
+            role="region"
+            aria-label="Matching records"
+            tabIndex={0}
+          >
             <table className="membership-table">
               <thead>
                 <tr>
@@ -446,6 +404,15 @@ function Directory({
                       >
                         View
                       </button>
+                      <DeleteEntryButton
+                        kind="member"
+                        id={member.id}
+                        label={member.name}
+                        onArchived={() => {
+                          setPage(1);
+                          onArchived();
+                        }}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -466,11 +433,13 @@ function Directory({
 function Renewals({
   revision,
   onView,
+  onArchived,
   openMembers,
   openSettings,
 }: {
   revision: number;
   onView: (id: string) => void;
+  onArchived: () => void;
   openMembers: (cohort: MemberCohort) => void;
   openSettings: () => void;
 }) {
@@ -605,7 +574,7 @@ function Renewals({
           </a>
         </div>
       </form>
-      <Pagination
+      <RecordPagination
         page={page}
         size={size}
         total={data?.total}
@@ -618,7 +587,12 @@ function Renewals({
       {feedback}
       {data &&
         (data.renewals.length ? (
-          <div className="table-wrap">
+          <div
+            className="table-wrap record-scroll"
+            role="region"
+            aria-label="Matching records"
+            tabIndex={0}
+          >
             <table className="membership-table">
               <thead>
                 <tr>
@@ -699,6 +673,15 @@ function Renewals({
                       >
                         View
                       </button>
+                      <DeleteEntryButton
+                        kind="dues"
+                        id={entry.id}
+                        label={entry.name}
+                        onArchived={() => {
+                          setPage(1);
+                          onArchived();
+                        }}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -824,11 +807,13 @@ export default function MemberManagement({
           revision={revision}
           initialCohort={initialCohort}
           onView={open}
+          onArchived={() => setRevision((value) => value + 1)}
         />
       ) : (
         <Renewals
           revision={revision}
           onView={open}
+          onArchived={() => setRevision((value) => value + 1)}
           openMembers={openMembers}
           openSettings={openSettings}
         />

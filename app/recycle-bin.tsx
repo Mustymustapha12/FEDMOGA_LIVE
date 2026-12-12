@@ -1,0 +1,307 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { RecycleKind } from "../server/active-records";
+import type { recycleDetails, recyclePage } from "../server/recycle-bin";
+import { RecordDialog } from "./admin-record-view";
+import { reportSequence } from "./report-data";
+import RecordPagination from "./record-pagination";
+
+const endpoint = "/api/admin/recycle-bin";
+const labels: Record<RecycleKind, string> = {
+  registration: "Registration",
+  member: "Member account",
+  payment: "Registration payment",
+  dues: "Dues payment",
+  transfer: "Bank transfer submission",
+  admin: "Administrator account",
+};
+async function write(
+  action: "archive" | "restore",
+  id: string,
+  kind?: RecycleKind,
+) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, id, kind, confirmed: true }),
+  });
+  const data = await response.json();
+  if (!response.ok)
+    throw Error(data.error || "Could not update the recycle bin.");
+}
+
+export function DeleteEntryButton({
+  kind,
+  id,
+  label,
+  onArchived,
+}: {
+  kind: RecycleKind;
+  id: string;
+  label: string;
+  onArchived: () => void;
+}) {
+  const [open, setOpen] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function confirm() {
+    setBusy(true);
+    setError("");
+    try {
+      await write("archive", id, kind);
+      setOpen(false);
+      onArchived();
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not delete this entry.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary"
+        aria-label={`Delete ${label}`}
+        onClick={() => {
+          setError("");
+          setOpen(true);
+        }}
+      >
+        Delete
+      </button>
+      {open && (
+        <RecordDialog
+          title="Move entry to Recycle Bin"
+          onClose={() => {
+            if (!busy) setOpen(false);
+          }}
+        >
+          <p>
+            <strong>
+              {labels[kind]} · {label}
+            </strong>
+          </p>
+          {kind === "registration" || kind === "member" ? (
+            <p>
+              The related registration, member account, payments and dues will
+              also be hidden from ordinary lists and reports. The affected
+              member will be signed out.
+            </p>
+          ) : (
+            <p>
+              This entry will be hidden from ordinary lists, reports and
+              exports. It can be restored from the Recycle Bin.
+            </p>
+          )}
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void confirm()}
+          >
+            {busy ? "Moving…" : "Confirm delete"}
+          </button>
+          {error && <p role="alert">{error}</p>}
+        </RecordDialog>
+      )}
+    </>
+  );
+}
+
+export default function RecycleBin({ onRestored }: { onRestored: () => void }) {
+  const [direction, setDirection] = useState("asc");
+  const [page, setPage] = useState(1),
+    [revision, setRevision] = useState(0);
+  const [data, setData] = useState<Awaited<
+    ReturnType<typeof recyclePage>
+  > | null>(null);
+  const [selected, setSelected] = useState<Awaited<
+    ReturnType<typeof recycleDetails>
+  > | null>(null);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch(endpoint + "?page=" + page + "&direction=" + direction, {
+      cache: "no-store",
+      signal: abort.signal,
+    })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok)
+          throw Error(body.error || "Could not load the Recycle Bin.");
+        if (!abort.signal.aborted) setData(body);
+      })
+      .catch((failure) => {
+        if (!abort.signal.aborted) setError(String(failure));
+      });
+    return () => abort.abort();
+  }, [page, revision, direction]);
+  async function view(id: string) {
+    setError("");
+    try {
+      const response = await fetch(endpoint + "?id=" + encodeURIComponent(id), {
+        cache: "no-store",
+      });
+      const body = await response.json();
+      if (!response.ok)
+        throw Error(body.error || "Could not load the archived entry.");
+      setSelected(body);
+    } catch (failure) {
+      setError(String(failure));
+    }
+  }
+  async function restore() {
+    if (!selected || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await write("restore", selected.id);
+      setSelected(null);
+      setData(null);
+      setPage(1);
+      setRevision((n) => n + 1);
+      setNotice("Entry restored.");
+      onRestored();
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section>
+      <h2>Recycle Bin</h2>
+      <label>
+        Sort order
+        <select
+          value={direction}
+          onChange={(event) => {
+            setData(null);
+            setPage(1);
+            setDirection(event.target.value);
+          }}
+        >
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
+      </label>
+      {notice && <p role="status">{notice}</p>}
+      {error && !selected && <p role="alert">{error}</p>}
+      {!data && !error && <p role="status">Loading archived entries…</p>}
+      {data && (
+        <>
+          <RecordPagination
+            page={data.page}
+            size={data.size}
+            total={data.total}
+            onPage={(next) => {
+              setData(null);
+              setPage(next);
+            }}
+          />
+          {data.rows.length ? (
+            <div
+              className="table-wrap record-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Archived entries"
+            >
+              <table className="membership-table">
+                <thead>
+                  <tr>
+                    {[
+                      "S/N",
+                      "Entry",
+                      "Archived by",
+                      "Date",
+                      "Records",
+                      "Action",
+                    ].map((label) => (
+                      <th scope="col" key={label}>
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.rows.map((row, index) => (
+                    <tr key={row.id}>
+                      <td className="serial-number" data-label="S/N">
+                        {reportSequence(
+                          (data.page - 1) * data.size + index,
+                          data.total,
+                          direction,
+                        )}
+                      </td>
+                      <td data-label="Entry">
+                        {labels[row.kind]} · {row.label}
+                      </td>
+                      <td data-label="Archived by">{row.actor}</td>
+                      <td data-label="Date">{row.archivedAt.slice(0, 10)}</td>
+                      <td data-label="Records">{row.records}</td>
+                      <td data-label="Action">
+                        <button
+                          className="secondary"
+                          onClick={() => void view(row.id)}
+                        >
+                          View / restore
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p>The Recycle Bin is empty.</p>
+          )}
+        </>
+      )}
+      {selected && (
+        <RecordDialog
+          title="Archived entry"
+          onClose={() => {
+            if (!busy) setSelected(null);
+          }}
+        >
+          <p>
+            <strong>{selected.label}</strong> · Archived by {selected.actor}
+          </p>
+          <ul>
+            {selected.records.map((row) => (
+              <li key={row.kind + ":" + row.sourceId}>
+                {labels[row.kind]} · {row.details.label}
+              </li>
+            ))}
+          </ul>
+          <div className="button-row">
+            <a
+              className="secondary"
+              href={
+                endpoint + "?format=csv&id=" + encodeURIComponent(selected.id)
+              }
+            >
+              Export archived entry
+            </a>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => void restore()}
+            >
+              {busy ? "Restoring…" : "Confirm restore"}
+            </button>
+          </div>
+          {error && <p role="alert">{error}</p>}
+        </RecordDialog>
+      )}
+    </section>
+  );
+}

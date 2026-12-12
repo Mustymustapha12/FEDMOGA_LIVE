@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../server/active-records";
 import { emailConfiguration } from "../../../../server/email";
 import { database, requireAdmin, errorResponse, setting } from "../../../lib";
 export const dynamic = "force-dynamic";
@@ -18,18 +19,18 @@ export async function GET() {
     ] = await Promise.all([
       db
         .prepare(
-          "SELECT p.id,p.reference,p.mode,p.full_name as name,p.email,p.phone,p.amount,p.status,p.created_at as date,p.completed,CASE WHEN m.payment_id IS NULL THEN 'Paystack' ELSE 'Manual payment' END as source,m.external_reference as externalReference,m.approved_by as approvedBy,p.paid_at as paidAt FROM payments p LEFT JOIN manual_payments m ON m.payment_id=p.id ORDER BY p.created_at DESC LIMIT 500",
+          `SELECT p.id,p.reference,p.mode,p.full_name as name,p.email,p.phone,p.amount,p.status,p.created_at as date,p.completed,CASE WHEN m.payment_id IS NULL THEN 'Paystack' ELSE 'Manual payment' END as source,m.external_reference as externalReference,m.approved_by as approvedBy,p.paid_at as paidAt FROM ${activeTable("payment")} p LEFT JOIN manual_payments m ON m.payment_id=p.id ORDER BY p.created_at DESC LIMIT 500`,
         )
         .all(),
       db
         .prepare(
-          "SELECT r.id,r.number,r.payment_id as paymentId,r.answers,r.created_at as date,p.full_name as name,p.email,p.phone,p.amount,p.mode FROM registrations r JOIN payments p ON p.id=r.payment_id ORDER BY r.created_at DESC",
+          `SELECT r.id,r.number,r.payment_id as paymentId,r.answers,r.created_at as date,p.full_name as name,p.email,p.phone,p.amount,p.mode FROM ${activeTable("registration")} r JOIN ${activeTable("payment")} p ON p.id=r.payment_id ORDER BY r.created_at DESC`,
         )
         .all(),
       admin.role === "SUPER_ADMIN"
         ? db
             .prepare(
-              "SELECT id,email,role,active,created_at as createdAt FROM admins ORDER BY created_at,id",
+              `SELECT id,email,role,active,created_at as createdAt FROM ${activeTable("admin")} admins ORDER BY created_at,id`,
             )
             .all()
         : Promise.resolve({ results: [] }),

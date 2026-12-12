@@ -1,3 +1,4 @@
+import { activeRecord } from "./active-records";
 import { normalizeRegistrationEmail } from "../app/registration-identity";
 import { registrationTransaction } from "./registration-duplicates";
 import { randomBytes } from "node:crypto";
@@ -163,7 +164,7 @@ export async function reviewBankSubmission(
     throw new HttpError("Choose test or live records");
   const query = `SELECT id,approved_payment_id,external_reference AS externalReference,
       name,email,phone,amount_kobo / 100 AS amount,reported_date AS paidDate
-      FROM bank_transfer_submissions WHERE id=? AND mode=?`;
+      FROM bank_transfer_submissions WHERE id=? AND mode=? AND ${activeRecord("transfer", "bank_transfer_submissions.id")}`;
   type Submission = ManualEntry & {
     id: string;
     approved_payment_id: string | null;
@@ -212,7 +213,7 @@ export async function approveManualPayments(
         await checkDuplicate(entry, db);
         const submission = await db
           .prepare(
-            `SELECT id,email,approved_payment_id FROM bank_transfer_submissions
+            `SELECT id,email,approved_payment_id, ${activeRecord("transfer", "bank_transfer_submissions.id")} AS visible FROM bank_transfer_submissions
           WHERE external_reference=? AND mode=? FOR UPDATE`,
           )
           .bind(entry.externalReference, mode)
@@ -220,7 +221,13 @@ export async function approveManualPayments(
             id: string;
             email: string;
             approved_payment_id: string | null;
+            visible: number;
           }>();
+        if (submission && !submission.visible)
+          throw new HttpError(
+            "Restore the bank submission before reviewing it.",
+            409,
+          );
         if (submission && (await rejectedSubmission(submission.id, db)))
           throw new HttpError("This bank submission was rejected.", 409);
         if (submission?.approved_payment_id)

@@ -192,6 +192,9 @@ export default function ManualPayments({
         kind="registrations"
         mode={mode}
         workspace="bank"
+        onArchived={() =>
+          void onRefresh().catch((error) => onNotice(String(error)))
+        }
         onRegistration={onRegistration}
         onMember={() => {}}
         onBankRecord={(record) => {

@@ -26,6 +26,7 @@ export const adminGroups = [
       settings: "Registration & Payment Settings",
       membershipSettings: "Membership Settings",
       users: "Admin Users",
+      recycleBin: "Recycle Bin",
       account: "My Account",
     },
   },

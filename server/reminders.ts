@@ -1,3 +1,4 @@
+import { activeTable } from "./active-records";
 import { setting } from "../app/lib";
 import { database, transaction } from "./database";
 import { duesConfig } from "./dues";
@@ -18,7 +19,7 @@ export async function scheduleDuesReminders(date = today()) {
     const { results } = await database()
       .prepare(
         `SELECT ${reminderMemberFields}
-      FROM members WHERE mode=? AND enabled=1 AND email_verified_at IS NOT NULL AND id>? ORDER BY id LIMIT 100`,
+      FROM ${activeTable("member")} members WHERE mode=? AND enabled=1 AND email_verified_at IS NOT NULL AND id>? ORDER BY id LIMIT 100`,
       )
       .bind(mode, after)
       .all<ReminderMember>();

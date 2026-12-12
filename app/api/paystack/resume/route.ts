@@ -1,3 +1,4 @@
+import { activeRecord } from "../../../../server/active-records";
 import { database, decryptToken, errorResponse } from "../../../lib";
 import { appOrigin, HttpError } from "../../../../server/security";
 import { verifyPayment } from "../../../paystack";
@@ -15,7 +16,9 @@ export async function GET(req: Request) {
     if (!data.id || data.expires < Date.now())
       throw new HttpError("This reminder link has expired", 403);
     const p = await database()
-      .prepare("SELECT reference,completed FROM payments WHERE id=?")
+      .prepare(
+        `SELECT reference,completed FROM payments WHERE id=? AND ${activeRecord("payment", "payments.id")}`,
+      )
       .bind(data.id)
       .first<{ reference: string; completed: number }>();
     if (!p) throw new HttpError("Payment not found", 404);

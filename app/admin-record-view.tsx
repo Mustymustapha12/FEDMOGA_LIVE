@@ -596,11 +596,18 @@ export function MemberView({
                 {actions(member)}
               </section>
               <DuesHistory dues={dues} />
-              <ConsolidatedProfile detail={detail.registration} form={form} />
-              <RegistrationInformation
-                detail={detail.registration}
-                form={form}
-              />
+              {detail.registration && (
+                <>
+                  <ConsolidatedProfile
+                    detail={detail.registration}
+                    form={form}
+                  />
+                  <RegistrationInformation
+                    detail={detail.registration}
+                    form={form}
+                  />
+                </>
+              )}
             </>
           );
         }}

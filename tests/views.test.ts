@@ -313,7 +313,7 @@ test(
       assert.equal(active.status, "active");
       assert.equal(active.outstanding, 0);
       assert.equal(active.member.paidUntil, earlyEnd);
-      assert.equal(active.registration.record.registrationId, complete.id);
+      assert.equal(active.registration?.record.registrationId, complete.id);
       assert.deepEqual(active.currentPeriod, {
         start: addDays(date, -2),
         end: currentEnd,
@@ -331,7 +331,7 @@ test(
       assert.equal(owing.member.paidUntil, null);
       assert.equal(owing.outstanding, 2700);
       assert.deepEqual(owing.dues, []);
-      assert.equal(owing.registration.record.externalReference, bankReference);
+      assert.equal(owing.registration?.record.externalReference, bankReference);
       const overdue = await view<MemberDetail>(
         members + "id=" + overdueId,
         role,

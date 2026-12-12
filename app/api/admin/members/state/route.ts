@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../../server/active-records";
 import {
   database,
   requireAdmin,
@@ -19,7 +20,7 @@ export async function GET() {
       mode = await setting("paystack_mode", "test");
     const rows = await db
       .prepare(
-        "SELECT m.*,r.number,r.answers FROM members m JOIN registrations r ON r.id=m.registration_id WHERE m.mode=? ORDER BY m.created_at DESC",
+        `SELECT m.*,r.number,r.answers FROM ${activeTable("member")} m JOIN ${activeTable("registration")} r ON r.id=m.registration_id WHERE m.mode=? ORDER BY m.created_at DESC`,
       )
       .bind(mode)
       .all<Member & { number: string; answers: string }>();
@@ -49,7 +50,7 @@ export async function GET() {
     }));
     const payments = await db
       .prepare(
-        "SELECT d.*,m.name,m.email FROM dues_payments d JOIN members m ON m.id=d.member_id WHERE d.mode=? ORDER BY d.created_at DESC",
+        `SELECT d.*,m.name,m.email FROM ${activeTable("dues")} d JOIN ${activeTable("member")} m ON m.id=d.member_id WHERE d.mode=? ORDER BY d.created_at DESC`,
       )
       .bind(mode)
       .all();
@@ -64,13 +65,13 @@ export async function GET() {
       .all();
     const pending = await db
       .prepare(
-        "SELECT id,full_name as name,email,phone,amount,reference,mode,created_at as date FROM payments WHERE status='PENDING' AND mode=? ORDER BY created_at DESC",
+        `SELECT id,full_name as name,email,phone,amount,reference,mode,created_at as date FROM ${activeTable("payment")} payments WHERE status='PENDING' AND mode=? ORDER BY created_at DESC`,
       )
       .bind(mode)
       .all();
     const unmigrated = await db
       .prepare(
-        "SELECT COUNT(*) as total FROM registrations r JOIN payments p ON p.id=r.payment_id LEFT JOIN members m ON m.registration_id=r.id WHERE m.id IS NULL AND p.mode=?",
+        `SELECT COUNT(*) as total FROM ${activeTable("registration")} r JOIN ${activeTable("payment")} p ON p.id=r.payment_id LEFT JOIN ${activeTable("member")} m ON m.registration_id=r.id WHERE m.id IS NULL AND p.mode=?`,
       )
       .bind(mode)
       .first<{ total: number }>();

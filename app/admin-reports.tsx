@@ -1,6 +1,9 @@
 "use client";
 
+import RecordPagination from "./record-pagination";
+
 import { useEffect, useState } from "react";
+import { DeleteEntryButton } from "./recycle-bin";
 import type { ReportKind, reportPage } from "../server/admin-reports";
 import { reportSequence } from "./report-data";
 import { duesPlanLabel, naira } from "./membership-display";
@@ -195,6 +198,7 @@ export default function AdminReports({
   workspace,
   onManual,
   onBankRecord,
+  onArchived,
 }: {
   kind: ReportKind;
   mode: string;
@@ -204,6 +208,7 @@ export default function AdminReports({
   workspace?: "all" | "incomplete" | "bank";
   onManual?: () => void;
   onBankRecord?: (record: Row) => void;
+  onArchived?: () => void;
 }) {
   const initial: Record<string, string> =
     workspace === "bank"
@@ -287,6 +292,46 @@ export default function AdminReports({
           ? "Transfer submissions and approval history"
           : reports[kind];
   function action(row: Row) {
+    const entry =
+      membership && row.id
+        ? { kind: "member" as const, id: row.id }
+        : row.category === "dues" && row.paymentId
+          ? { kind: "dues" as const, id: row.paymentId }
+          : row.rowKey.startsWith("intake:")
+            ? { kind: "transfer" as const, id: row.rowKey.slice(7) }
+            : kind === "registrations" && row.registrationId
+              ? { kind: "registration" as const, id: row.registrationId }
+              : row.paymentId
+                ? { kind: "payment" as const, id: row.paymentId }
+                : null;
+    return (
+      <div className="button-row">
+        {viewAction(row)}
+        {entry && (
+          <DeleteEntryButton
+            kind={entry.kind}
+            id={String(entry.id)}
+            label={
+              [
+                row.name,
+                entry.kind === "registration"
+                  ? row.number
+                  : row.reference || row.email,
+              ]
+                .filter(Boolean)
+                .join(" · ") || String(entry.id)
+            }
+            onArchived={() => {
+              setPage(1);
+              setRevision((value) => value + 1);
+              onArchived?.();
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+  function viewAction(row: Row) {
     if (membership && row.id)
       return (
         <button className="secondary" onClick={() => onMember(String(row.id))}>
@@ -511,53 +556,29 @@ export default function AdminReports({
               ))}
             </dl>
           )}
-          <div className="toolbar membership-paging">
-            <p role="status">
-              {result.total} matching records · Page {result.page} of{" "}
-              {Math.max(1, Math.ceil(result.total / result.size))}
-            </p>
-            <label>
-              Per page
-              <select
-                value={size}
-                onChange={(event) => {
-                  setSize(Number(event.target.value));
-                  setPage(1);
-                  setResult(null);
-                }}
-              >
-                {[10, 25, 50, 100].map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
-            <div className="button-row">
-              <button
-                className="secondary"
-                disabled={page <= 1}
-                onClick={() => {
-                  setPage(page - 1);
-                  setResult(null);
-                }}
-              >
-                Previous
-              </button>
-              <button
-                className="secondary"
-                disabled={page * size >= result.total}
-                onClick={() => {
-                  setPage(page + 1);
-                  setResult(null);
-                }}
-              >
-                Next
-              </button>
-            </div>
-          </div>
+          <RecordPagination
+            page={result.page}
+            size={size}
+            total={result.total}
+            onPage={(next) => {
+              setPage(next);
+              setResult(null);
+            }}
+            onSize={(next) => {
+              setSize(next);
+              setPage(1);
+              setResult(null);
+            }}
+          />
           {!result.rows.length ? (
             <p>No matching records.</p>
           ) : (
-            <div className="table-wrap">
+            <div
+              className="table-wrap record-scroll"
+              role="region"
+              aria-label={title + " results"}
+              tabIndex={0}
+            >
               <table className="membership-table">
                 <thead>
                   <tr>

@@ -1,3 +1,4 @@
+import { activeTable } from "./active-records";
 import { setting } from "../app/lib";
 import { addDays, today, validPlan } from "./calendar";
 import { transaction } from "./database";
@@ -146,7 +147,7 @@ export async function memberScope(params: URLSearchParams) {
              WHEN m.paid_until>=? THEN 'active'
              WHEN m.paid_until>=? OR ((m.paid_until IS NULL OR m.paid_until='') AND LEFT(m.created_at,10)>=?) THEN 'overdue'
              ELSE 'inactive' END AS status
-    FROM members m JOIN registrations r ON r.id=m.registration_id
+    FROM ${activeTable("member")} m JOIN ${activeTable("registration")} r ON r.id=m.registration_id
     WHERE m.mode=?
   ), member_balances AS (
     SELECT member_status.*,
@@ -248,7 +249,7 @@ export async function listMembers(params: URLSearchParams) {
           `
         SELECT member_id AS memberId, SUM(CASE WHEN status='SUCCESS' THEN amount_kobo ELSE 0 END) AS paidKobo,
                COUNT(CASE WHEN status='PENDING' THEN 1 END) AS pending
-        FROM dues_payments WHERE mode=? AND member_id IN (${placeholders}) GROUP BY member_id`,
+        FROM ${activeTable("dues")} dues_payments WHERE mode=? AND member_id IN (${placeholders}) GROUP BY member_id`,
         )
         .bind(mode, ...memberIds)
         .all<{
@@ -261,7 +262,7 @@ export async function listMembers(params: URLSearchParams) {
         .prepare(
           `
         SELECT member_id AS memberId, plan, period_start AS periodStart, period_end AS periodEnd
-        FROM dues_payments WHERE mode=? AND member_id IN (${placeholders})
+        FROM ${activeTable("dues")} dues_payments WHERE mode=? AND member_id IN (${placeholders})
            AND status='SUCCESS' AND period_start<=? AND period_end>=?
         ORDER BY created_at DESC,id DESC`,
         )
@@ -339,7 +340,7 @@ export async function listRenewals(params: URLSearchParams) {
     values.push(...columns.map(() => contains(search)));
   }
   const source =
-    " FROM dues_payments d JOIN members m ON m.id=d.member_id WHERE " +
+    ` FROM ${activeTable("dues")} d JOIN ${activeTable("member")} m ON m.id=d.member_id WHERE ` +
     filters.join(" AND ");
   return transaction(async (db) => {
     const total = await db
@@ -352,7 +353,7 @@ export async function listRenewals(params: URLSearchParams) {
       SELECT COUNT(CASE WHEN d.status='SUCCESS' THEN 1 END) AS paid,
              COUNT(CASE WHEN d.status='PENDING' THEN 1 END) AS pending,
              COALESCE(SUM(CASE WHEN d.status='SUCCESS' THEN d.amount_kobo ELSE 0 END),0) AS paidKobo
-      FROM dues_payments d JOIN members m ON m.id=d.member_id WHERE d.mode=? AND m.mode=?`,
+      FROM ${activeTable("dues")} d JOIN ${activeTable("member")} m ON m.id=d.member_id WHERE d.mode=? AND m.mode=?`,
       )
       .bind(mode, mode)
       .first<{ paid: number; pending: number; paidKobo: number | string }>();

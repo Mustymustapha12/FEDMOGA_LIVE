@@ -1,7 +1,10 @@
 "use client";
+
+import RecordPagination from "./record-pagination";
 import { useEffect, useState } from "react";
 import { reportSequence } from "./report-data";
 import { RecordDialog } from "./admin-record-view";
+import { DeleteEntryButton } from "./recycle-bin";
 import type { MemberList } from "../server/membership-admin";
 
 export function DeactivateAccountButton({
@@ -181,7 +184,12 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
           {!data.members.length ? (
             <p>No member accounts match.</p>
           ) : (
-            <div className="table-wrap">
+            <div
+              className="table-wrap record-scroll"
+              role="region"
+              aria-label="Matching member accounts"
+              tabIndex={0}
+            >
               <table className="membership-table">
                 <thead>
                   <tr>
@@ -214,6 +222,17 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
                         {m.enabled ? "Enabled" : "Disabled"}
                       </td>
                       <td data-label="Action">
+                        {m.email.toLowerCase() !== actorEmail.toLowerCase() && (
+                          <DeleteEntryButton
+                            kind="member"
+                            id={m.id}
+                            label={m.name}
+                            onArchived={() => {
+                              setPage(1);
+                              reload();
+                            }}
+                          />
+                        )}
                         {m.enabled &&
                           m.email.toLowerCase() !==
                             actorEmail.toLowerCase() && (
@@ -239,28 +258,15 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
               </table>
             </div>
           )}
-          <div className="button-row">
-            <button
-              className="secondary"
-              disabled={page === 1}
-              onClick={() => {
-                setPage(page - 1);
-                reload();
-              }}
-            >
-              Previous
-            </button>
-            <button
-              className="secondary"
-              disabled={page * data.size >= data.total}
-              onClick={() => {
-                setPage(page + 1);
-                reload();
-              }}
-            >
-              Next
-            </button>
-          </div>
+          <RecordPagination
+            page={data.page}
+            size={data.size}
+            total={Number(data.total)}
+            onPage={(next) => {
+              setPage(next);
+              reload();
+            }}
+          />
         </>
       ) : (
         <p role="status">Loading member accounts…</p>

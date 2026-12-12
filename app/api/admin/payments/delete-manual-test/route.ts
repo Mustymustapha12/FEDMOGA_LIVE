@@ -1,6 +1,7 @@
 import { requireAdmin, errorResponse } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
-import { transaction } from "../../../../../server/database";
+import { registrationTransaction } from "../../../../../server/registration-duplicates";
+import { assertTrialPaymentMayBePurged } from "../../../../../server/recycle-bin";
 export async function POST(req: Request) {
   try {
     const admin = await requireAdmin(true),
@@ -10,7 +11,7 @@ export async function POST(req: Request) {
         "Confirm that this manual entry was practice data by typing DELETE MANUAL TEST ENTRY",
       );
     if (typeof id !== "string" || !id) throw new HttpError("Invalid payment");
-    const result = await transaction(async (db) => {
+    const result = await registrationTransaction(async (db) => {
       const p = await db
         .prepare(
           "SELECT p.id,p.mode FROM payments p JOIN manual_payments m ON m.payment_id=p.id WHERE p.id=? FOR UPDATE",
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
           "Manual entry not found. This action cannot delete Paystack payments.",
           404,
         );
+      await assertTrialPaymentMayBePurged(db, id);
       const registrations = (
         await db
           .prepare("DELETE FROM registrations WHERE payment_id=?")

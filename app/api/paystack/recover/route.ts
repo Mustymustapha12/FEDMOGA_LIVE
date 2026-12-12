@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../server/active-records";
 import { database, errorResponse } from "../../../lib";
 import { normalizeRegistrationEmail } from "../../../registration-identity";
 import {
@@ -19,7 +20,9 @@ export async function POST(req: Request) {
       throw new HttpError("Enter your payment email and reference");
     await rateLimit("recover:" + normalized, 10, 3600_000);
     const p = await database()
-      .prepare("SELECT email FROM payments WHERE reference=? AND completed=0")
+      .prepare(
+        `SELECT email FROM ${activeTable("payment")} payments WHERE reference=? AND completed=0`,
+      )
       .bind(reference)
       .first<{ email: string }>();
     if (!p || normalizeRegistrationEmail(p.email) !== normalized)

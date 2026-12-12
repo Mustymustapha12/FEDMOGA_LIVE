@@ -1,3 +1,4 @@
+import { activeRecord, activeTable } from "./active-records";
 import {
   normalizeRegistrationEmail as emailKey,
   normalizeRegistrationName as nameKey,
@@ -59,7 +60,12 @@ function identities(row: Row, includeMember = true) {
   };
 }
 
-async function rows(db: Db, mode: string, paymentIds?: [string, string]) {
+async function rows(
+  db: Db,
+  mode: string,
+  paymentIds?: [string, string],
+  visible = false,
+) {
   return (
     await db
       .prepare(
@@ -72,7 +78,7 @@ async function rows(db: Db, mode: string, paymentIds?: [string, string]) {
       LEFT JOIN manual_payments a ON a.payment_id=p.id
       LEFT JOIN registrations r ON r.payment_id=p.id
       LEFT JOIN members m ON m.registration_id=r.id
-      WHERE p.mode=?${paymentIds ? " AND p.id IN (?,?)" : ""}
+      WHERE p.mode=?${paymentIds ? " AND p.id IN (?,?)" : ""}${visible ? " AND " + activeRecord("payment", "p.id") : ""}
       ORDER BY r.id IS NULL, COALESCE(r.created_at, p.created_at), p.id`,
       )
       .bind(mode, ...(paymentIds ?? []))
@@ -209,7 +215,7 @@ async function linkedGroups(db: Db, ids: string[]) {
     .prepare(
       `SELECT l.payment_id AS source,p.payment_id AS id,p.profile_json AS profile,p.actor,p.updated_at AS date
      FROM registration_consolidations l JOIN registration_consolidations p
-       ON p.payment_id=l.primary_payment_id WHERE l.payment_id IN (${ids.map(() => "?").join(",")})`,
+       ON p.payment_id=l.primary_payment_id WHERE ${activeRecord("payment", "p.payment_id")} AND l.payment_id IN (${ids.map(() => "?").join(",")})`,
     )
     .bind(...ids)
     .all<{
@@ -250,7 +256,7 @@ export async function registrationConsolidation(
     .prepare(
       `SELECT p.id AS paymentId,p.full_name AS name,p.status AS paymentStatus,
             COALESCE(a.external_reference,p.reference) AS reference,r.number AS registrationNumber,m.id AS memberId
-       FROM registration_consolidations l JOIN payments p ON p.id=l.payment_id
+       FROM registration_consolidations l JOIN ${activeTable("payment")} p ON p.id=l.payment_id
        LEFT JOIN manual_payments a ON a.payment_id=p.id
        LEFT JOIN registrations r ON r.payment_id=p.id LEFT JOIN members m ON m.registration_id=r.id
        WHERE l.primary_payment_id=? AND p.mode=?
@@ -301,7 +307,7 @@ const actionPrefix = "registration.duplicate.";
 
 export async function duplicateReview(mode: string, page: number) {
   const db = database();
-  const records = await rows(db, mode);
+  const records = await rows(db, mode, undefined, true);
   const earliest = new Map<string, Row>();
   const pairs = new Map<
     string,
@@ -422,7 +428,7 @@ export async function recordDuplicateReview(
     throw new HttpError("Invalid duplicate review");
 
   await registrationTransaction(async (db) => {
-    const records = await rows(db, mode, [first, second]);
+    const records = await rows(db, mode, [first, second], true);
     if (records.length !== 2 || !matchingReasons(records[0], records[1]).length)
       throw new HttpError("These records no longer have a reliable match", 404);
 

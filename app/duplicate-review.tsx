@@ -1,5 +1,7 @@
 "use client";
 
+import RecordPagination from "./record-pagination";
+
 import { useEffect, useState, type FormEvent } from "react";
 import type { DuplicateReview } from "../server/registration-duplicates";
 
@@ -456,41 +458,31 @@ export default function DuplicateReviewPanel({
       ) : (
         <>
           {result.pairs.length ? (
-            result.pairs.map((pair) => (
-              <ReviewPair
-                key={pair.id}
-                pair={pair}
-                labels={labels}
-                onSave={save}
-                onView={onView}
-              />
-            ))
+            <div
+              className="record-scroll"
+              role="region"
+              aria-label="Potential duplicates"
+              tabIndex={0}
+            >
+              {result.pairs.map((pair) => (
+                <ReviewPair
+                  key={pair.id}
+                  pair={pair}
+                  labels={labels}
+                  onSave={save}
+                  onView={onView}
+                />
+              ))}
+            </div>
           ) : (
             <p>No matching records found.</p>
           )}
-          {result.total > result.size && (
-            <div className="toolbar">
-              <span>
-                Page {result.page} of {Math.ceil(result.total / result.size)}
-              </span>
-              <div className="button-row">
-                <button
-                  className="secondary"
-                  disabled={page === 1}
-                  onClick={() => navigate(page - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  className="secondary"
-                  disabled={page * result.size >= result.total}
-                  onClick={() => navigate(page + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <RecordPagination
+            page={result.page}
+            size={result.size}
+            total={result.total}
+            onPage={navigate}
+          />
         </>
       )}
     </section>

@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../server/active-records";
 import { cookies } from "next/headers";
 import { database, errorResponse, setting } from "../../../lib";
 import {
@@ -34,12 +35,14 @@ export async function POST(req: Request) {
     const [admin, member] = await Promise.all([
       database()
         .prepare(
-          "SELECT id,email,role,active,auth_version,password_hash FROM admins WHERE email=?",
+          `SELECT id,email,role,active,auth_version,password_hash FROM ${activeTable("admin")} admins WHERE email=?`,
         )
         .bind(normalized)
         .first<Admin & { password_hash: string }>(),
       database()
-        .prepare("SELECT * FROM members WHERE email=? AND mode=?")
+        .prepare(
+          `SELECT * FROM ${activeTable("member")} members WHERE email=? AND mode=?`,
+        )
         .bind(normalized, await setting("paystack_mode", "test"))
         .first<Member>(),
     ]);

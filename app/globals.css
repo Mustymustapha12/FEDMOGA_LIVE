@@ -877,3 +877,51 @@ td.serial-number {
 .smtp-admin legend {
   font-weight: 700;
 }
+
+.record-scroll {
+  max-block-size: 70vh;
+  max-block-size: 70dvh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.record-pagination {
+  max-inline-size: 100%;
+}
+.record-pagination .pagination {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.record-pagination .page-link {
+  display: grid;
+  place-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  margin-inline-start: -1px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 4px 7px;
+  background: #fff;
+  color: var(--deep);
+}
+.record-pagination .page-item:first-child .page-link {
+  margin-inline-start: 0;
+  border-radius: 8px 0 0 8px;
+}
+.record-pagination .page-item:last-child .page-link {
+  border-radius: 0 8px 8px 0;
+}
+.record-pagination .active .page-link {
+  position: relative;
+  color: #fff;
+  background: var(--deep);
+}
+.record-pagination .page-link:focus-visible,
+.record-scroll:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--deep);
+  outline-offset: 2px;
+}

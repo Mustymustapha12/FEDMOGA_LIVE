@@ -45,3 +45,9 @@ The `settings` row `smtp_configuration` holds a revision and an AES-256-GCM encr
 An additive `registration_consolidations` table maps original payment IDs to one primary payment ID and holds the reviewed profile separately. Original registration answers, member credentials, payment references, dues, and renewal history retain their existing ownership. The payment foreign keys only remove consolidation metadata if the existing authorized test-data cleanup deletes a source payment. Review and consolidation audit entries remain in `audit_logs`.
 
 Before production rollout, verify a restorable backup, initialize the additive table using the existing schema initializer, and check the table definition and application grants. Application rollback can leave the additive table in place. Use only synthetic records to rehearse initialization and rollback.
+
+## Recycle bin
+
+The recycle bin uses additive archive tables in the same database. A batch stores the initiating account, selected entry and archive timestamp. Separate item rows keep a credential-free snapshot of the records hidden by the batch. The original relational rows remain available to the ledger and for restoration. Reports use the active-record scope. Restoring a batch releases only that batch's exclusions.
+
+Rehearse table creation and restore on a disposable database before rollout. Back up both archive tables with the ledger. An older application revision does not understand the exclusions, so rollback requires keeping reviewer access restricted until archived visibility has been reconciled.

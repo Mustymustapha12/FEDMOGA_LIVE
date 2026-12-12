@@ -1,3 +1,4 @@
+import { activeRecord, activeTable } from "./active-records";
 import { setting } from "../app/lib";
 import { csvLine, reportSequence } from "../app/report-data";
 import { database, ensureDatabase, getPool, transaction } from "./database";
@@ -84,7 +85,7 @@ export async function membershipReportScope(
         COUNT(CASE WHEN d.status='PENDING' THEN 1 END) AS pending,
         COUNT(CASE WHEN d.status='SUCCESS' AND d.period_start IS NOT NULL AND d.period_end IS NOT NULL THEN 1 END) AS renewals,
         MAX(CASE WHEN d.status='SUCCESS' THEN d.paid_at END) AS lastPaid
-      FROM dues_payments d JOIN candidates c ON c.id=d.member_id${paymentWhere.sql} GROUP BY d.member_id
+      FROM ${activeTable("dues")} d JOIN candidates c ON c.id=d.member_id${paymentWhere.sql} GROUP BY d.member_id
     ), report_rows AS (
       SELECT c.id AS rowKey,c.created_at AS sortAt,c.id,c.number,c.name,c.email,c.phone,c.status,c.preferredPlan,c.paidUntil,
         c.outstanding,COALESCE(d.paidKobo,0) AS paidKobo,COALESCE(d.confirmed,0) AS confirmed,
@@ -211,7 +212,7 @@ async function definition(
       CASE WHEN d.source='Manual' THEN 'manual' ELSE 'online' END,
       d.status,d.amount_kobo,COALESCE(d.external_reference,d.reference),d.paid_at,d.approved_by,
       IF(d.source='Manual' AND d.status='SUCCESS',d.created_at,NULL),NULL,NULL,d.plan,d.period_start,d.period_end,d.mode,NULL,NULL,0
-    FROM dues_payments d JOIN members m ON m.id=d.member_id JOIN registrations r ON r.id=m.registration_id
+    FROM ${activeTable("dues")} d JOIN ${activeTable("member")} m ON m.id=d.member_id JOIN ${activeTable("registration")} r ON r.id=m.registration_id
     WHERE 1=1${modeFilter("d.mode")}${modeFilter("m.mode")}`
       : "";
   return {
@@ -223,15 +224,15 @@ async function definition(
         COALESCE(a.external_reference,p.reference) AS reference,p.paid_at AS paidAt,a.approved_by AS approvedBy,
         a.approved_at AS approvedAt,NULL AS reportedDate,NULL AS submittedBy,NULL AS plan,NULL AS periodStart,NULL AS periodEnd,p.mode AS paymentMode,NULL AS rejectedBy,NULL AS rejectedAt,
         ${combined ? "person.payment_id IS NOT NULL" : "0"} AS consolidated
-      FROM payments p LEFT JOIN registrations r ON r.payment_id=p.id
-      LEFT JOIN members m ON m.registration_id=r.id LEFT JOIN manual_payments a ON a.payment_id=p.id
-      ${combined ? "LEFT JOIN registration_consolidations person ON person.payment_id=p.id" : ""}
+      FROM ${activeTable("payment")} p LEFT JOIN ${activeTable("registration")} r ON r.payment_id=p.id
+      LEFT JOIN ${activeTable("member")} m ON m.registration_id=r.id LEFT JOIN manual_payments a ON a.payment_id=p.id
+      ${combined ? `LEFT JOIN registration_consolidations person ON person.payment_id=p.id AND ${activeRecord("payment", "person.primary_payment_id")}` : ""}
       WHERE 1=1${modeFilter("p.mode")}
       ${combined ? "AND (person.payment_id IS NULL OR person.payment_id=person.primary_payment_id)" : ""}
       UNION ALL
       SELECT CONCAT('intake:',s.id),s.created_at,'registration',NULL,NULL,NULL,NULL,s.name,s.email,s.phone,NULL,0,
         'manual',IF(j.id IS NULL,'AWAITING_APPROVAL','REJECTED'),s.amount_kobo,s.external_reference,NULL,NULL,NULL,s.reported_date,s.submitted_by,NULL,NULL,NULL,s.mode,j.actor,j.created_at,0
-      FROM bank_transfer_submissions s
+      FROM ${activeTable("transfer")} s
       LEFT JOIN audit_logs j ON j.target=s.id AND j.action='manual_payment.rejected'
       WHERE s.approved_payment_id IS NULL${modeFilter("s.mode")}
       ${dues}

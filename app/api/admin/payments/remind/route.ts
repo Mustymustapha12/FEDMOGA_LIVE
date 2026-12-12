@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../../server/active-records";
 import {
   database,
   requireAdmin,
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
     await rateLimit("checkout-reminder:" + id, 3, 86400000);
     const p = await database()
       .prepare(
-        "SELECT full_name as name,email,reference FROM payments WHERE id=? AND status='PENDING'",
+        `SELECT full_name as name,email,reference FROM ${activeTable("payment")} payments WHERE id=? AND status='PENDING'`,
       )
       .bind(id)
       .first<{ name: string; email: string; reference: string }>();

@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../server/active-records";
 import { database, errorResponse } from "../../../lib";
 import { requireMember } from "../../../../server/member-auth";
 import { duesConfig } from "../../../../server/dues";
@@ -8,13 +9,13 @@ export async function GET() {
       config = await duesConfig();
     const registration = await database()
       .prepare(
-        "SELECT r.number,p.amount,p.reference,p.created_at FROM registrations r JOIN payments p ON p.id=r.payment_id WHERE r.id=?",
+        `SELECT r.number,p.amount,p.reference,p.created_at FROM ${activeTable("registration")} r JOIN ${activeTable("payment")} p ON p.id=r.payment_id WHERE r.id=?`,
       )
       .bind(m.registration_id)
       .first();
     const payments = await database()
       .prepare(
-        "SELECT id,reference,external_reference,plan,amount_kobo,charged_kobo,source,status,period_start,period_end,paid_at,created_at FROM dues_payments WHERE member_id=? ORDER BY created_at DESC LIMIT 500",
+        `SELECT id,reference,external_reference,plan,amount_kobo,charged_kobo,source,status,period_start,period_end,paid_at,created_at FROM ${activeTable("dues")} dues_payments WHERE member_id=? ORDER BY created_at DESC LIMIT 500`,
       )
       .bind(m.id)
       .all();

@@ -1,3 +1,4 @@
+import { activeRecord } from "../../../server/active-records";
 import { processMailJobs } from "../../../server/mail-jobs";
 import { emailConfiguration } from "../../../server/email";
 import { createMemberForRegistration } from "../../../server/members";
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
     const result = await registrationTransaction(async (db) => {
       const p = await db
         .prepare(
-          "SELECT id,full_name,phone,email,completed,token_hash,token_expires_at,status,mode FROM payments WHERE id=? FOR UPDATE",
+          `SELECT id,full_name,phone,email,completed,token_hash,token_expires_at,status,mode FROM payments WHERE id=? AND ${activeRecord("payment", "payments.id")} FOR UPDATE`,
         )
         .bind(paymentId)
         .first<{

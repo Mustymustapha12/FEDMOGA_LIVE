@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../../server/active-records";
 import { database, requireAdmin, errorResponse } from "../../../../lib";
 import { readJson, HttpError, appOrigin } from "../../../../../server/security";
 import { registrationToken } from "../../../../../server/manual-payments";
@@ -9,7 +10,7 @@ export async function POST(req: Request) {
     if (typeof id !== "string") throw new HttpError("Invalid payment");
     const p = await database()
       .prepare(
-        "SELECT reference FROM payments WHERE id=? AND status='SUCCESS' AND completed=0",
+        `SELECT reference FROM ${activeTable("payment")} payments WHERE id=? AND status='SUCCESS' AND completed=0`,
       )
       .bind(id)
       .first<{ reference: string }>();

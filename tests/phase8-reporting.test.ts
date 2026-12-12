@@ -710,5 +710,224 @@ test(
       .bind(root.email)
       .first<{ n: number }>();
     assert.equal(audit?.n, 1);
+    const recycle = "/api/admin/recycle-bin";
+    const dues = await db
+      .prepare("SELECT id FROM dues_payments WHERE reference=?")
+      .bind(receipt)
+      .first<{ id: string }>();
+    assert.ok(dues);
+    const archive = {
+      action: "archive",
+      kind: "dues",
+      id: dues.id,
+      confirmed: true,
+    };
+    assert.equal((await call(recycle, undefined, archive)).status, 401);
+    assert.equal((await call(recycle, authMember.cookie, archive)).status, 401);
+    assert.equal(
+      (await call(recycle, operator.cookie, { ...archive, confirmed: false }))
+        .status,
+      400,
+    );
+    const duesBatch = await json(recycle, operator.cookie, archive);
+    assert.equal((await call(recycle, operator.cookie, archive)).status, 409);
+    const duesReport =
+      report + "kind=payments&category=dues&reference=" + receipt;
+    assert.equal((await json(duesReport, operator.cookie)).total, 0);
+    assert.equal((await csv(duesReport, operator.cookie)).length, 1);
+    assert.equal(
+      (await json(recycle + "?id=" + duesBatch.id, root.cookie)).records[0]
+        .details.label,
+      receipt,
+    );
+    assert.equal(
+      (await csv(recycle + "?id=" + duesBatch.id, root.cookie)).length,
+      2,
+    );
+    await json(recycle, root.cookie, {
+      action: "restore",
+      id: duesBatch.id,
+      confirmed: true,
+    });
+    assert.equal((await json(duesReport, operator.cookie)).total, 1);
+
+    const payment = await db
+      .prepare("SELECT payment_id AS id FROM registrations WHERE id=?")
+      .bind(completed)
+      .first<{ id: string }>();
+    assert.ok(payment);
+    const paymentBatch = await json(recycle, root.cookie, {
+      action: "archive",
+      kind: "payment",
+      id: payment.id,
+      confirmed: true,
+    });
+    assert.equal(
+      (
+        await json(
+          report + "kind=payments&reference=" + provider,
+          operator.cookie,
+        )
+      ).total,
+      0,
+    );
+    assert.ok(
+      await db
+        .prepare("SELECT id FROM registrations WHERE payment_id=?")
+        .bind(payment.id)
+        .first(),
+    );
+    await json(recycle, root.cookie, {
+      action: "restore",
+      id: paymentBatch.id,
+      confirmed: true,
+    });
+
+    const memberBatch = await json(recycle, operator.cookie, {
+      action: "archive",
+      kind: "member",
+      id: active.id,
+      confirmed: true,
+    });
+    assert.equal((await json(membership, root.cookie)).total, 27);
+    assert.equal((await csv(membership, root.cookie)).length, 28);
+    assert.equal(
+      (await call("/api/member/state", authMember.cookie)).status,
+      401,
+    );
+    const memberSnapshot = await json(
+      recycle + "?id=" + memberBatch.id,
+      root.cookie,
+    );
+    assert.deepEqual(
+      memberSnapshot.records.map((record: { kind: string }) => record.kind),
+      ["dues", "dues", "member", "payment", "registration"],
+    );
+    assert.doesNotMatch(
+      JSON.stringify(memberSnapshot),
+      /password_hash|auth_version/,
+    );
+    assert.equal(
+      (
+        await db
+          .prepare("SELECT COUNT(*) AS n FROM dues_payments WHERE member_id=?")
+          .bind(active.id)
+          .first<{ n: number }>()
+      )?.n,
+      2,
+    );
+    await json(recycle, root.cookie, {
+      action: "restore",
+      id: memberBatch.id,
+      confirmed: true,
+    });
+    assert.equal((await json(membership, root.cookie)).total, 28);
+    assert.equal(
+      (await call("/api/member/state", authMember.cookie)).status,
+      401,
+    );
+    assert.equal(
+      (
+        await call(recycle, operator.cookie, {
+          action: "archive",
+          kind: "admin",
+          id: randomUUID(),
+          confirmed: true,
+        })
+      ).status,
+      403,
+    );
+    const bankRecord = await db
+      .prepare(
+        "SELECT id FROM bank_transfer_submissions WHERE external_reference=?",
+      )
+      .bind(rejectedBank.externalReference)
+      .first<{ id: string }>();
+    assert.ok(bankRecord);
+    const bankBatch = await json(recycle, operator.cookie, {
+      action: "archive",
+      kind: "transfer",
+      id: bankRecord.id,
+      confirmed: true,
+    });
+    assert.equal(
+      (
+        await json(
+          report + "kind=registrations&reference=" + rejectedBank.externalReference,
+          root.cookie,
+        )
+      ).total,
+      0,
+    );
+    assert.equal(
+      (
+        await call(manual, root.cookie, {
+          action: "approve-bank",
+          mode: "test",
+          id: bankRecord.id,
+          confirmed: true,
+        })
+      ).status,
+      404,
+    );
+    await json(recycle, root.cookie, {
+      action: "restore",
+      id: bankBatch.id,
+      confirmed: true,
+    });
+    assert.equal(
+      (
+        await json(
+          report + "kind=registrations&reference=" + rejectedBank.externalReference,
+          root.cookie,
+        )
+      ).total,
+      1,
+    );
+    const ids = await db
+      .prepare("SELECT id,email FROM admins WHERE email IN (?,?)")
+      .bind(root.email, operator.email)
+      .all<{ id: string; email: string }>();
+    const rootId = ids.results.find((item) => item.email === root.email)!.id;
+    const operatorId = ids.results.find(
+      (item) => item.email === operator.email,
+    )!.id;
+    assert.equal(
+      (
+        await call(recycle, root.cookie, {
+          action: "archive",
+          kind: "admin",
+          id: rootId,
+          confirmed: true,
+        })
+      ).status,
+      403,
+    );
+    const adminBatch = await json(recycle, root.cookie, {
+      action: "archive",
+      kind: "admin",
+      id: operatorId,
+      confirmed: true,
+    });
+    assert.equal((await call(recycle, operator.cookie)).status, 401);
+    await json(recycle, root.cookie, {
+      action: "restore",
+      id: adminBatch.id,
+      confirmed: true,
+    });
+    assert.equal((await call(recycle, operator.cookie)).status, 401);
+    const events = await db
+      .prepare(
+        "SELECT action,actor FROM audit_logs WHERE target LIKE ? ORDER BY action",
+      )
+      .bind("%:" + memberBatch.id)
+      .all();
+    assert.deepEqual(
+      events.results.map(({ action, actor }) => [action, actor]),
+      [
+        ["recycle.archive", operator.email],
+        ["recycle.restore", root.email],
+      ],
+    );
   },
 );

@@ -1,3 +1,4 @@
+import { activeTable } from "./active-records";
 import { ConfigurationError } from "./diagnostics";
 import type { RowDataPacket } from "mysql2/promise";
 import { cookies } from "next/headers";
@@ -66,7 +67,7 @@ export async function currentAdmin(): Promise<Admin | null> {
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   return database()
     .prepare(
-      "SELECT a.id,a.email,a.role,a.active,a.auth_version FROM sessions s JOIN admins a ON a.id=s.admin_id WHERE s.token_hash=? AND s.expires_at>? AND a.active=1 AND s.auth_version=a.auth_version",
+      `SELECT a.id,a.email,a.role,a.active,a.auth_version FROM sessions s JOIN ${activeTable("admin")} a ON a.id=s.admin_id WHERE s.token_hash=? AND s.expires_at>? AND a.active=1 AND s.auth_version=a.auth_version`,
     )
     .bind(digest(token), new Date().toISOString())
     .first<Admin>();

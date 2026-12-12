@@ -1,6 +1,7 @@
 import { requireAdmin, errorResponse } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
-import { transaction } from "../../../../../server/database";
+import { registrationTransaction } from "../../../../../server/registration-duplicates";
+import { assertTrialPaymentMayBePurged } from "../../../../../server/recycle-bin";
 export async function POST(req: Request) {
   try {
     const admin = await requireAdmin(true);
@@ -9,7 +10,7 @@ export async function POST(req: Request) {
       throw new HttpError("Type DELETE TEST DATA to confirm");
     if (registrationId !== undefined && typeof registrationId !== "string")
       throw new HttpError("Invalid registration");
-    const result = await transaction(async (db) => {
+    const result = await registrationTransaction(async (db) => {
       let ids: string[];
       if (registrationId) {
         const row = await db
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
           .all<{ id: string }>();
         ids = rows.results.map((row) => row.id);
       }
+      for (const id of ids) await assertTrialPaymentMayBePurged(db, id);
       let registrations = 0,
         payments = 0;
       for (const id of ids) {

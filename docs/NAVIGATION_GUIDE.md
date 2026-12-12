@@ -15,3 +15,7 @@ Previous Payments to Approve opens the bank-transfer queue. The record-type sele
 Registration Reports & Export contains Registration Reports, Payment History, and the submitted-form report and export. Payment History also includes dues transactions. Members Reports & Export contains membership reports and reminders. The record dialog displays payment history at the individual record level.
 
 Both administrator roles can open Admin Users to manage ordinary member accounts. Super Admin also sees privileged account controls and SMTP settings. Sign-in is at `/login` and the member workspace is at `/member`.
+
+The registration, payment, member, renewal, member-account and duplicate lists use numbered pagination with Previous and Next controls. Their results scroll vertically inside the page. Page sizes and serial-number ordering retain the existing behavior.
+
+**Administration → Recycle Bin** shows archived registrations, members, administrator accounts, payment attempts, bank submissions and dues entries. Use **Delete** on the relevant list and confirm the named entry. Both administrator roles can archive ordinary records. Only Super Admin can archive or restore other administrators. Recycle Bin entries can be reviewed, downloaded individually as CSV or restored.

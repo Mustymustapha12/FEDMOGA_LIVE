@@ -1,3 +1,4 @@
+import { activeTable } from "./active-records";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
 import { database } from "./database";
@@ -9,7 +10,7 @@ export async function requireMember() {
   if (!token) throw new HttpError("Sign in to your member account", 401);
   const member = await database()
     .prepare(
-      "SELECT m.* FROM member_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.auth_version=m.auth_version AND s.expires_at>? AND m.enabled=1 AND m.email_verified_at IS NOT NULL",
+      `SELECT m.* FROM member_sessions s JOIN ${activeTable("member")} m ON m.id=s.member_id WHERE s.token_hash=? AND s.auth_version=m.auth_version AND s.expires_at>? AND m.enabled=1 AND m.email_verified_at IS NOT NULL`,
     )
     .bind(digest(token), new Date().toISOString())
     .first<Member>();

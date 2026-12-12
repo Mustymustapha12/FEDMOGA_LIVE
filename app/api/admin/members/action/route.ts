@@ -1,3 +1,4 @@
+import { activeRecord } from "../../../../../server/active-records";
 import { database, requireAdmin, errorResponse } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
 import { transaction, audit } from "../../../../../server/database";
@@ -8,14 +9,18 @@ export async function POST(req: Request) {
       { id, action, enabled } = await readJson(req);
     if (typeof id !== "string") throw new HttpError("Invalid member");
     const m = await database()
-      .prepare("SELECT * FROM members WHERE id=?")
+      .prepare(
+        `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")}`,
+      )
       .bind(id)
       .first<Member>();
     if (!m) throw new HttpError("Member not found", 404);
     if (action === "activation")
       await transaction(async (db) => {
         const member = await db
-          .prepare("SELECT * FROM members WHERE id=? FOR UPDATE")
+          .prepare(
+            `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")} FOR UPDATE`,
+          )
           .bind(id)
           .first<Member>();
         if (!member?.enabled)

@@ -1,3 +1,4 @@
+import { activeRecord } from "./active-records";
 import type { Admin } from "./auth";
 import { audit, database, transaction } from "./database";
 import { HttpError } from "./security";
@@ -10,7 +11,7 @@ export async function lockAdminAccounts(
 ) {
   const { results } = await db
     .prepare(
-      "SELECT id,email,role,active,auth_version,password_hash=? AS revoked FROM admins ORDER BY id FOR UPDATE",
+      `SELECT id,email,role,active,auth_version,password_hash=? AS revoked FROM admins WHERE ${activeRecord("admin", "admins.id")} ORDER BY id FOR UPDATE`,
     )
     .bind(revokedAdminPassword)
     .all<Admin & { revoked: number }>();
@@ -101,7 +102,9 @@ export async function deactivateAccount(
             403,
           );
         const member = await db
-          .prepare("SELECT email FROM members WHERE id=? FOR UPDATE")
+          .prepare(
+            `SELECT email FROM members WHERE id=? AND ${activeRecord("member", "members.id")} FOR UPDATE`,
+          )
           .bind(id)
           .first<{ email: string }>();
         if (!member) throw new HttpError("Member account not found", 404);

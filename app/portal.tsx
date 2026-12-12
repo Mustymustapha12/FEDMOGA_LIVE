@@ -11,6 +11,8 @@ import SmtpAdmin from "./smtp-admin";
 import MemberReport from "./member-report";
 import { reportSequence } from "./report-data";
 import { MemberView, RegistrationView } from "./admin-record-view";
+import RecordPagination from "./record-pagination";
+import RecycleBin, { DeleteEntryButton } from "./recycle-bin";
 import AdminReports from "./admin-reports";
 import { DuesReminderButton } from "./dues-reminders";
 import DuplicateReviewPanel from "./duplicate-review";
@@ -106,6 +108,13 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
   const [reportMember, setReportMember] = useState<string | null>(null);
   const [memberCohort, setMemberCohort] = useState<MemberCohort>("all");
   const [adminOrder, setAdminOrder] = useState("asc");
+  const [requestedAdminPage, setAdminPage] = useState(1);
+  const [adminPageSize, setAdminPageSize] = useState(25);
+  const visibleAdminPage = Math.min(
+    requestedAdminPage,
+    Math.max(1, Math.ceil((state?.admins.length ?? 0) / adminPageSize)),
+  );
+  const adminOffset = (visibleAdminPage - 1) * adminPageSize;
   const [noticeKind, setNoticeKind] = useState<
     "danger" | "success" | "warning" | "info"
   >("info");
@@ -776,6 +785,11 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                       "incomplete",
                     ].includes(tab) && (
                       <AdminReports
+                        onArchived={() =>
+                          void refresh().catch((error) =>
+                            setNotice(String(error)),
+                          )
+                        }
                         key={tab}
                         kind={
                           tab === "reports"
@@ -849,6 +863,18 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                           rows={state.registrations}
                           title="Submitted registration forms"
                           onView={(r) => setRecordKey({ registrationId: r.id })}
+                          renderActions={(r) => (
+                            <DeleteEntryButton
+                              kind="registration"
+                              id={r.id}
+                              label={r.id}
+                              onArchived={() =>
+                                void refresh().catch((error) =>
+                                  setNotice(String(error)),
+                                )
+                              }
+                            />
+                          )}
                         />
                       </details>
                     )}
@@ -1082,6 +1108,15 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         )}
                       </div>
                     )}
+                    {tab === "recycleBin" && (
+                      <RecycleBin
+                        onRestored={() =>
+                          void refresh().catch((error) =>
+                            setNotice(String(error)),
+                          )
+                        }
+                      />
+                    )}
                     {tab === "users" && (
                       <MemberAccounts actorEmail={state.admin.email} />
                     )}
@@ -1160,16 +1195,33 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                           Sort order
                           <select
                             value={adminOrder}
-                            onChange={(event) =>
-                              setAdminOrder(event.target.value)
-                            }
+                            onChange={(event) => {
+                              setAdminPage(1);
+                              setAdminOrder(event.target.value);
+                            }}
                           >
                             <option value="asc">Ascending</option>
                             <option value="desc">Descending</option>
                           </select>
                         </label>
-                        <div className="table-wrap" style={{ marginTop: 20 }}>
-                          <table>
+                        <RecordPagination
+                          page={visibleAdminPage}
+                          size={adminPageSize}
+                          total={state.admins.length}
+                          onPage={setAdminPage}
+                          onSize={(size) => {
+                            setAdminPage(1);
+                            setAdminPageSize(size);
+                          }}
+                        />
+                        <div
+                          className="table-wrap record-scroll"
+                          role="region"
+                          tabIndex={0}
+                          aria-label="Administrator accounts"
+                          style={{ marginTop: 20 }}
+                        >
+                          <table className="membership-table">
                             <thead>
                               <tr>
                                 <th className="serial-number" scope="col">
@@ -1185,67 +1237,89 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                               {(adminOrder === "asc"
                                 ? state.admins
                                 : [...state.admins].reverse()
-                              ).map((a, index) => (
-                                <tr key={a.id}>
-                                  <td className="serial-number">
-                                    {reportSequence(
-                                      index,
-                                      state.admins.length,
-                                      adminOrder,
-                                    )}
-                                  </td>
-                                  <td>{a.email}</td>
-                                  <td>{a.role}</td>
-                                  <td>{a.active ? "Active" : "Inactive"}</td>
-                                  <td className="button-row">
-                                    <button
-                                      disabled={a.id === state.admin.id}
-                                      className="secondary"
-                                      onClick={() =>
-                                        changeAdmin(
-                                          a,
-                                          a.role === "ADMIN"
-                                            ? "SUPER_ADMIN"
-                                            : "ADMIN",
-                                          !!a.active,
-                                        )
-                                      }
+                              )
+                                .slice(adminOffset)
+                                .slice(0, adminPageSize)
+                                .map((a, index) => (
+                                  <tr key={a.id}>
+                                    <td
+                                      className="serial-number"
+                                      data-label="S/N"
                                     >
-                                      Change role
-                                    </button>
-                                    {a.id !== state.admin.id &&
-                                      (a.active ? (
-                                        <DeactivateAccountButton
-                                          id={a.id}
-                                          email={a.email}
-                                          role={
-                                            a.role === "SUPER_ADMIN"
-                                              ? "Super Admin"
-                                              : "Admin"
-                                          }
-                                          type="admin"
-                                          onSuccess={() => {
-                                            setNotice(
-                                              a.email + " was deactivated.",
-                                            );
-                                            void refresh().catch((error) =>
-                                              setNotice(String(error)),
-                                            );
-                                          }}
-                                        />
-                                      ) : (
+                                      {reportSequence(
+                                        adminOffset + index,
+                                        state.admins.length,
+                                        adminOrder,
+                                      )}
+                                    </td>
+                                    <td data-label="Email">{a.email}</td>
+                                    <td data-label="Role">{a.role}</td>
+                                    <td data-label="Status">
+                                      {a.active ? "Active" : "Inactive"}
+                                    </td>
+                                    <td data-label="Controls">
+                                      <div className="button-row">
+                                        {a.id !== state.admin.id && (
+                                          <DeleteEntryButton
+                                            kind="admin"
+                                            id={a.id}
+                                            label={a.email}
+                                            onArchived={() =>
+                                              void refresh().catch((error) =>
+                                                setNotice(String(error)),
+                                              )
+                                            }
+                                          />
+                                        )}
                                         <button
+                                          disabled={a.id === state.admin.id}
                                           className="secondary"
                                           onClick={() =>
-                                            changeAdmin(a, a.role, true)
+                                            changeAdmin(
+                                              a,
+                                              a.role === "ADMIN"
+                                                ? "SUPER_ADMIN"
+                                                : "ADMIN",
+                                              !!a.active,
+                                            )
                                           }
                                         >
-                                          Activate
+                                          Change role
                                         </button>
-                                      ))}
-                                  </td>
-                                </tr>
-                              ))}
+                                        {a.id !== state.admin.id &&
+                                          (a.active ? (
+                                            <DeactivateAccountButton
+                                              id={a.id}
+                                              email={a.email}
+                                              role={
+                                                a.role === "SUPER_ADMIN"
+                                                  ? "Super Admin"
+                                                  : "Admin"
+                                              }
+                                              type="admin"
+                                              onSuccess={() => {
+                                                setNotice(
+                                                  a.email + " was deactivated.",
+                                                );
+                                                void refresh().catch((error) =>
+                                                  setNotice(String(error)),
+                                                );
+                                              }}
+                                            />
+                                          ) : (
+                                            <button
+                                              className="secondary"
+                                              onClick={() =>
+                                                changeAdmin(a, a.role, true)
+                                              }
+                                            >
+                                              Activate
+                                            </button>
+                                          ))}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
                             </tbody>
                           </table>
                         </div>

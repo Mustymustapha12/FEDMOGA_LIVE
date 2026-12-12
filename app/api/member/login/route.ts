@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../server/active-records";
 import { database, errorResponse, setting } from "../../../lib";
 import {
   readJson,
@@ -20,7 +21,9 @@ export async function POST(req: Request) {
     const normalized = String(email).trim().toLowerCase();
     await rateLimit("member-login:" + normalized, 10);
     const member = await database()
-      .prepare("SELECT * FROM members WHERE email=? AND mode=?")
+      .prepare(
+        `SELECT * FROM ${activeTable("member")} members WHERE email=? AND mode=?`,
+      )
       .bind(normalized, await setting("paystack_mode", "test"))
       .first<Member>();
     if (

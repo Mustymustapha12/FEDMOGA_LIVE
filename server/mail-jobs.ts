@@ -1,3 +1,4 @@
+import { activeRecord, activeTable } from "./active-records";
 import { database, transaction } from "./database";
 import { encryptToken, decryptToken, setting } from "../app/lib";
 import { MailDeliveryError, sendEmail } from "./email";
@@ -46,7 +47,7 @@ async function reminderStillEligible(key: string) {
     return false;
   const member = await db
     .prepare(
-      `SELECT ${reminderMemberFields} FROM members WHERE id=? AND mode=?`,
+      `SELECT ${reminderMemberFields} FROM ${activeTable("member")} members WHERE id=? AND mode=?`,
     )
     .bind(tracked.member_id, tracked.mode)
     .first<ReminderMember>();
@@ -64,7 +65,7 @@ export async function processMailJobs(limit = 5) {
       const now = new Date().toISOString();
       const row = await db
         .prepare(
-          "SELECT id,dedupe_key,payload_cipher,status,attempts FROM email_jobs WHERE available_at<=? AND (status='PENDING' OR (status='PROCESSING' AND locked_until<=?)) ORDER BY created_at LIMIT 1 FOR UPDATE",
+          `SELECT id,dedupe_key,payload_cipher,status,attempts FROM email_jobs WHERE available_at<=? AND (status='PENDING' OR (status='PROCESSING' AND locked_until<=?)) AND ${activeRecord("member", "email_jobs.member_id")} AND ${activeRecord("payment", "email_jobs.payment_id")} ORDER BY created_at LIMIT 1 FOR UPDATE`,
         )
         .bind(now, now)
         .first<{

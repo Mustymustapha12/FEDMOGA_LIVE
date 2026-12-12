@@ -1,3 +1,4 @@
+import { activeTable } from "./active-records";
 import { decryptToken, encryptToken, setting } from "../app/lib";
 import { database, transaction, audit } from "./database";
 import { today } from "./calendar";
@@ -23,7 +24,7 @@ async function getMembers(db: Db, mode: string, ids: string[], lock = false) {
   if (!ids.length) return [];
   const { results } = await db
     .prepare(
-      `SELECT ${reminderMemberFields} FROM members
+      `SELECT ${reminderMemberFields} FROM ${activeTable("member")} members
     WHERE mode=? AND id IN (${ids.map(() => "?").join(",")}) ORDER BY id${lock ? " FOR UPDATE" : ""}`,
     )
     .bind(mode, ...ids)

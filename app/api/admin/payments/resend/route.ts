@@ -1,3 +1,4 @@
+import { activeTable } from "../../../../../server/active-records";
 import { emailConfiguration } from "../../../../../server/email";
 import { database, errorResponse, requireAdmin } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
       );
     const p = await database()
       .prepare(
-        "SELECT reference FROM payments WHERE id=? AND status='SUCCESS' AND completed=0",
+        `SELECT reference FROM ${activeTable("payment")} payments WHERE id=? AND status='SUCCESS' AND completed=0`,
       )
       .bind(id)
       .first<{ reference: string }>();

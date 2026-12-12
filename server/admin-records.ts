@@ -1,3 +1,4 @@
+import { activeTable } from "./active-records";
 import { database } from "./database";
 import { duesConfig } from "./dues";
 import { membershipStatus, today, validPlan } from "./calendar";
@@ -34,8 +35,8 @@ const registrationSelect = `
          p.reference, a.external_reference AS externalReference,
          a.approved_by AS approvedBy, a.approved_at AS approvedAt,
          r.id AS registrationId, r.number, r.created_at AS registeredAt, r.answers
-  FROM payments p
-  LEFT JOIN registrations r ON r.payment_id=p.id
+  FROM ${activeTable("payment")} p
+  LEFT JOIN ${activeTable("registration")} r ON r.payment_id=p.id
   LEFT JOIN manual_payments a ON a.payment_id=p.id`;
 
 export function recordId(value: string | null) {
@@ -69,8 +70,8 @@ export async function registrationDetail(
                      p.status, p.completed, p.created_at AS createdAt, p.paid_at AS paidAt,
                      p.reference, a.external_reference AS externalReference,
                      a.approved_by AS approvedBy, a.approved_at AS approvedAt
-              FROM payments p
-              LEFT JOIN registrations r ON r.payment_id=p.id
+              FROM ${activeTable("payment")} p
+              LEFT JOIN ${activeTable("registration")} r ON r.payment_id=p.id
               LEFT JOIN manual_payments a ON a.payment_id=p.id
               WHERE p.id<>? AND p.mode=? AND r.id IS NULL AND p.completed=0
                 AND CAST(LOWER(TRIM(p.email)) AS BINARY)=CAST(LOWER(TRIM(?)) AS BINARY)
@@ -134,14 +135,19 @@ export async function memberDetail(id: string) {
                      enabled, email_verified_at IS NOT NULL AS emailVerified,
                      preferred_plan AS preferredPlan, paid_until AS paidUntil,
                      created_at AS createdAt
-              FROM members WHERE id=?`,
+              FROM ${activeTable("member")} members WHERE id=?`,
     )
     .bind(id)
     .first<MemberRecord>();
   if (!member) throw new HttpError("Member not found", 404);
 
   const [registration, config, history] = await Promise.all([
-    registrationDetail({ registrationId: member.registrationId }),
+    registrationDetail({ registrationId: member.registrationId }).catch(
+      (error) => {
+        if (error instanceof HttpError && error.status === 404) return null;
+        throw error;
+      },
+    ),
     duesConfig(),
     db
       .prepare(
@@ -149,7 +155,7 @@ export async function memberDetail(id: string) {
                        amount_kobo AS feeKobo, charged_kobo AS chargedKobo, source, mode, status,
                        period_start AS periodStart, period_end AS periodEnd,
                        approved_by AS approvedBy, created_at AS createdAt, paid_at AS paidAt
-                FROM dues_payments WHERE member_id=? ORDER BY created_at DESC, id DESC`,
+                FROM ${activeTable("dues")} dues_payments WHERE member_id=? ORDER BY created_at DESC, id DESC`,
       )
       .bind(id)
       .all<DuesHistoryEntry>(),

@@ -1,3 +1,4 @@
+import { activeRecord } from "../../../../../server/active-records";
 import { errorResponse } from "../../../../lib";
 import {
   readJson,
@@ -34,7 +35,9 @@ export async function POST(req: Request) {
           403,
         );
       const m = await db
-        .prepare("SELECT enabled FROM members WHERE id=? FOR UPDATE")
+        .prepare(
+          `SELECT enabled FROM members WHERE id=? AND ${activeRecord("member", "members.id")} FOR UPDATE`,
+        )
         .bind(t.member_id)
         .first<{ enabled: number }>();
       if (!m?.enabled) throw new HttpError("Account is disabled", 403);
