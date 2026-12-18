@@ -1,3 +1,4 @@
+import { verifyUnpaidCheckout } from "./unpaid-checkout";
 import type { Admin } from "./auth";
 import { lockAdminAccounts } from "./account-lifecycle";
 import { activeRecord, type RecycleKind } from "./active-records";
@@ -304,4 +305,117 @@ export async function assertTrialPaymentMayBePurged(db: Db, id: string) {
       "Test cleanup cannot purge records with recycle bin history.",
       409,
     );
+}
+
+async function unpaidAttempt(db: Db, batchId: string, lock = false) {
+  const row = await db
+    .prepare(
+      `SELECT p.id,p.reference,p.mode,p.status,p.created_at,
+      EXISTS(SELECT 1 FROM checkout_links c WHERE c.payment_id=p.id) AS hasCheckout
+     FROM recycle_batches b JOIN payments p ON p.id=b.source_id
+     WHERE b.id=? AND b.kind='payment' AND b.restored_at IS NULL
+       AND p.status IN ('PENDING','FAILED') AND p.completed=0 AND p.paid_at IS NULL
+       AND p.token_hash IS NULL AND p.token_cipher IS NULL AND p.email_sent_at IS NULL
+       AND NOT EXISTS(SELECT 1 FROM registrations r WHERE r.payment_id=p.id)
+       AND NOT EXISTS(SELECT 1 FROM manual_payments a WHERE a.payment_id=p.id)
+       AND NOT EXISTS(SELECT 1 FROM bank_transfer_submissions s WHERE s.approved_payment_id=p.id)
+       AND NOT EXISTS(SELECT 1 FROM registration_consolidations c WHERE c.payment_id=p.id OR c.primary_payment_id=p.id)
+       AND NOT EXISTS(
+         SELECT 1 FROM recycle_records rr JOIN recycle_batches parent ON parent.id=rr.batch_id
+         WHERE rr.kind='payment' AND rr.source_id=p.id
+           AND (parent.kind<>'payment' OR parent.source_id<>p.id)
+       )` + (lock ? " FOR UPDATE" : ""),
+    )
+    .bind(batchId)
+    .first<{
+      id: string;
+      reference: string;
+      mode: "test" | "live";
+      status: string;
+      created_at: string;
+      hasCheckout: number;
+    }>();
+  if (!row || !/^FEDMOGA-[a-f0-9-]{36}$/i.test(row.reference))
+    throw new HttpError(
+      "Only archived, standalone unpaid Paystack attempts are eligible.",
+      409,
+    );
+  if (!(Date.now() - Date.parse(row.created_at) >= 5 * 60_000))
+    throw new HttpError(
+      "Wait at least five minutes after checkout starts before reconciling this attempt.",
+      409,
+    );
+  return row;
+}
+
+export async function resolveUnpaidAttempt(
+  actor: Admin,
+  input: Record<string, unknown>,
+  action: "release" | "purge",
+) {
+  if (actor.role !== "SUPER_ADMIN")
+    throw new HttpError("Super Admin access required.", 403);
+  const { id, reference, confirmed } = input;
+  if (!validId(id) || confirmed !== true || typeof reference !== "string")
+    throw new HttpError("Confirm the original Paystack reference.");
+  const payment = await unpaidAttempt(database(), id);
+  if (reference.trim() !== payment.reference)
+    throw new HttpError("Type the original Paystack reference to confirm.");
+
+  if (action === "purge" && payment.hasCheckout)
+    throw new HttpError(
+      "This attempt has an issued checkout link. Release it to allow a fresh checkout while preserving the original reference for reconciliation.",
+      409,
+    );
+  const outcome = await verifyUnpaidCheckout(
+    payment.reference,
+    payment.mode,
+    !!payment.hasCheckout,
+  );
+  return registrationTransaction(async (db) => {
+    await lockAdminAccounts(db, actor);
+    const latest = await unpaidAttempt(db, id, true);
+    if (
+      latest.id !== payment.id ||
+      latest.reference !== payment.reference ||
+      latest.mode !== payment.mode ||
+      latest.hasCheckout !== payment.hasCheckout
+    )
+      throw new HttpError(
+        "The payment changed during verification. Check the record and try again.",
+        409,
+      );
+    if (action === "release") {
+      await db
+        .prepare("UPDATE payments SET status='FAILED' WHERE id=?")
+        .bind(latest.id)
+        .run();
+    } else {
+      await db
+        .prepare(
+          "DELETE FROM recycle_records WHERE kind='payment' AND source_id=?",
+        )
+        .bind(latest.id)
+        .run();
+      await db
+        .prepare(
+          "DELETE FROM recycle_batches WHERE kind='payment' AND source_id=?",
+        )
+        .bind(latest.id)
+        .run();
+      await db.prepare("DELETE FROM payments WHERE id=?").bind(latest.id).run();
+    }
+    await audit(
+      actor.email,
+      "checkout.unpaid." + action,
+      latest.reference + ":" + outcome,
+      db,
+    );
+    return {
+      message:
+        action === "release"
+          ? "Unpaid checkout released. The member can start a new checkout with the same details."
+          : "Unpaid checkout permanently deleted. The member can start a new checkout with the same details.",
+    };
+  });
 }

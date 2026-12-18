@@ -5,6 +5,7 @@ import {
   recycleDetails,
   recyclePage,
   restoreEntry,
+  resolveUnpaidAttempt,
 } from "../../../../server/recycle-bin";
 import { HttpError, rateLimit, readJson } from "../../../../server/security";
 
@@ -63,6 +64,10 @@ export async function POST(req: Request) {
       return Response.json(await archiveEntry(admin, input));
     if (input.action === "restore")
       return Response.json(await restoreEntry(admin, input));
+    if (input.action === "release" || input.action === "purge")
+      return Response.json(
+        await resolveUnpaidAttempt(admin, input, input.action),
+      );
     throw new HttpError("Choose a valid recycle bin action.");
   } catch (error) {
     return errorResponse(error);

@@ -1,3 +1,5 @@
+import { archiveEntry, resolveUnpaidAttempt } from "../server/recycle-bin";
+import type { Admin } from "../server/auth";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -10,7 +12,10 @@ import { hashPassword } from "../server/security";
 import { defaultSections } from "../server/form";
 import { encryptSecret, hashToken, putSetting, setting } from "../app/lib";
 import { POST as initialize } from "../app/api/paystack/initialize/route";
-import type { DuplicateReview } from "../server/registration-duplicates";
+import {
+  assertRegistrationAvailable,
+  type DuplicateReview,
+} from "../server/registration-duplicates";
 
 test("registration contact normalization handles Nigerian mobile formats and preserves email aliases", () => {
   assert.equal(
@@ -720,6 +725,138 @@ test(
         .first<{ email: string; completed: number }>();
       assert.equal(original?.email, "  " + email.toUpperCase() + "\t");
       assert.equal(original?.completed, 1);
+      const rootActor = await db
+        .prepare(
+          "SELECT id,email,role,active,auth_version FROM admins WHERE email=?",
+        )
+        .bind(process.env.SUPER_ADMIN_EMAIL)
+        .first<Admin>();
+      const operator = await db
+        .prepare(
+          "SELECT id,email,role,active,auth_version FROM admins WHERE email=?",
+        )
+        .bind(adminEmail)
+        .first<Admin>();
+      assert.ok(rootActor && operator);
+      const retryIdentity = {
+        name: "Synthetic Checkout Retry",
+        email: account("unpaid-retry"),
+        phone: "08056001973",
+      };
+      const unpaid = await seed(retryIdentity, {
+        pending: true,
+        date: "2026-01-01T00:00:00.000Z",
+      });
+      const archived = await archiveEntry(operator, {
+        kind: "payment",
+        id: unpaid.id,
+        confirmed: true,
+      });
+      const resolution = {
+        id: archived.id,
+        reference: unpaid.reference,
+        confirmed: true,
+      };
+      assert.equal((await initialize(request(retryIdentity))).status, 409);
+      await assert.rejects(
+        resolveUnpaidAttempt(operator, resolution, "purge"),
+        { status: 403 },
+      );
+      const initializeFixture = globalThis.fetch;
+      let providerStatus = "success";
+      globalThis.fetch = async (input, init) => {
+        if (
+          String(input) ===
+          "https://api.paystack.co/transaction/verify/" + unpaid.reference
+        ) {
+          if (providerStatus === "missing")
+            return Response.json(
+              { status: false, message: "Transaction reference not found" },
+              { status: 400 },
+            );
+          return Response.json({
+            status: true,
+            data: {
+              reference: unpaid.reference,
+              domain: "test",
+              status: providerStatus,
+            },
+          });
+        }
+        return initializeFixture(input, init);
+      };
+      await assert.rejects(
+        resolveUnpaidAttempt(rootActor, resolution, "purge"),
+        { status: 409 },
+      );
+      providerStatus = "pending";
+      await assert.rejects(
+        resolveUnpaidAttempt(rootActor, resolution, "release"),
+        { status: 409 },
+      );
+      await db
+        .prepare(
+          "INSERT INTO checkout_links(payment_id,authorization_url) VALUES(?,?)",
+        )
+        .bind(unpaid.id, "https://checkout.paystack.com/synthetic")
+        .run();
+      providerStatus = "abandoned";
+      await assert.rejects(
+        resolveUnpaidAttempt(rootActor, resolution, "purge"),
+        { status: 409 },
+      );
+      await resolveUnpaidAttempt(rootActor, resolution, "release");
+      await db
+        .prepare("DELETE FROM checkout_links WHERE payment_id=?")
+        .bind(unpaid.id)
+        .run();
+      providerStatus = "missing";
+      await resolveUnpaidAttempt(rootActor, resolution, "release");
+      assert.equal(
+        (
+          await db
+            .prepare("SELECT status FROM payments WHERE id=?")
+            .bind(unpaid.id)
+            .first<{ status: string }>()
+        )?.status,
+        "FAILED",
+      );
+      await assertRegistrationAvailable(db, "test", retryIdentity);
+      await resolveUnpaidAttempt(rootActor, resolution, "purge");
+      assert.equal(
+        await db
+          .prepare("SELECT id FROM payments WHERE id=?")
+          .bind(unpaid.id)
+          .first(),
+        null,
+      );
+      assert.equal(
+        await db
+          .prepare("SELECT id FROM recycle_batches WHERE id=?")
+          .bind(archived.id)
+          .first(),
+        null,
+      );
+      assert.equal((await initialize(request(retryIdentity))).status, 200);
+      const paidBatch = await archiveEntry(rootActor, {
+        kind: "payment",
+        id: older.id,
+        confirmed: true,
+      });
+      await assert.rejects(
+        resolveUnpaidAttempt(
+          rootActor,
+          { id: paidBatch.id, reference: older.reference, confirmed: true },
+          "purge",
+        ),
+        { status: 409 },
+      );
+      assert.ok(
+        await db
+          .prepare("SELECT id FROM registrations WHERE payment_id=?")
+          .bind(older.id)
+          .first(),
+      );
     } finally {
       globalThis.fetch = actualFetch;
       await putSetting("paystack_test_secret", keyBefore);

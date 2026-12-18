@@ -56,7 +56,7 @@ export async function verifyPayment(reference: string): Promise<string | null> {
   ).join("");
   const update = await db
     .prepare(
-      "UPDATE payments SET status='SUCCESS',paid_at=?,token_hash=?,token_cipher=?,token_expires_at=?,email_sent_at=NULL WHERE id=? AND (status='PENDING' OR (status='SUCCESS' AND token_expires_at<=?)) AND completed=0",
+      "UPDATE payments SET status='SUCCESS',paid_at=?,token_hash=?,token_cipher=?,token_expires_at=?,email_sent_at=NULL WHERE id=? AND (status IN ('PENDING','FAILED') OR (status='SUCCESS' AND token_expires_at<=?)) AND completed=0",
     )
     .bind(
       new Date().toISOString(),

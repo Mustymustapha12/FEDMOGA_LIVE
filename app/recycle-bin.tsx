@@ -17,18 +17,20 @@ const labels: Record<RecycleKind, string> = {
   admin: "Administrator account",
 };
 async function write(
-  action: "archive" | "restore",
+  action: "archive" | "restore" | "release" | "purge",
   id: string,
   kind?: RecycleKind,
+  reference?: string,
 ) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, id, kind, confirmed: true }),
+    body: JSON.stringify({ action, id, kind, reference, confirmed: true }),
   });
   const data = await response.json();
   if (!response.ok)
     throw Error(data.error || "Could not update the recycle bin.");
+  return data as { message?: string };
 }
 
 export function DeleteEntryButton({
@@ -114,7 +116,13 @@ export function DeleteEntryButton({
   );
 }
 
-export default function RecycleBin({ onRestored }: { onRestored: () => void }) {
+export default function RecycleBin({
+  superAdmin,
+  onRestored,
+}: {
+  superAdmin: boolean;
+  onRestored: () => void;
+}) {
   const [direction, setDirection] = useState("asc");
   const [page, setPage] = useState(1),
     [revision, setRevision] = useState(0);
@@ -124,6 +132,7 @@ export default function RecycleBin({ onRestored }: { onRestored: () => void }) {
   const [selected, setSelected] = useState<Awaited<
     ReturnType<typeof recycleDetails>
   > | null>(null);
+  const [reference, setReference] = useState("");
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
@@ -153,22 +162,23 @@ export default function RecycleBin({ onRestored }: { onRestored: () => void }) {
       const body = await response.json();
       if (!response.ok)
         throw Error(body.error || "Could not load the archived entry.");
+      setReference("");
       setSelected(body);
     } catch (failure) {
       setError(String(failure));
     }
   }
-  async function restore() {
+  async function update(action: "restore" | "release" | "purge") {
     if (!selected || busy) return;
     setBusy(true);
     setError("");
     try {
-      await write("restore", selected.id);
+      const result = await write(action, selected.id, undefined, reference);
       setSelected(null);
       setData(null);
       setPage(1);
       setRevision((n) => n + 1);
-      setNotice("Entry restored.");
+      setNotice(result.message || "Entry restored.");
       onRestored();
     } catch (failure) {
       setError(String(failure));
@@ -294,11 +304,53 @@ export default function RecycleBin({ onRestored }: { onRestored: () => void }) {
             <button
               className="primary"
               disabled={busy}
-              onClick={() => void restore()}
+              onClick={() => void update("restore")}
             >
               {busy ? "Restoring…" : "Confirm restore"}
             </button>
           </div>
+          {superAdmin &&
+            selected.kind === "payment" &&
+            selected.records.length === 1 &&
+            ["PENDING", "FAILED"].includes(
+              String(selected.records[0].details.status),
+            ) &&
+            !selected.records[0].details.paid_at &&
+            !selected.records[0].details.bank_reference && (
+              <fieldset disabled={busy}>
+                <legend>Unpaid checkout</legend>
+                <p>
+                  Paystack will verify this attempt before it can be released or
+                  removed. Permanent deletion cannot be undone.
+                </p>
+                <label>
+                  Type the Paystack reference to confirm
+                  <input
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={reference.trim() !== selected.label}
+                    onClick={() => void update("release")}
+                  >
+                    Release unpaid checkout
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={reference.trim() !== selected.label}
+                    onClick={() => void update("purge")}
+                  >
+                    Permanently delete unpaid attempt
+                  </button>
+                </div>
+              </fieldset>
+            )}
           {error && <p role="alert">{error}</p>}
         </RecordDialog>
       )}

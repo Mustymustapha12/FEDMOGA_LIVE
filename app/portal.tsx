@@ -1110,6 +1110,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                     )}
                     {tab === "recycleBin" && (
                       <RecycleBin
+                        superAdmin={state.admin.role === "SUPER_ADMIN"}
                         onRestored={() =>
                           void refresh().catch((error) =>
                             setNotice(String(error)),

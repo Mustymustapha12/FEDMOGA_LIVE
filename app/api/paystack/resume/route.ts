@@ -17,10 +17,10 @@ export async function GET(req: Request) {
       throw new HttpError("This reminder link has expired", 403);
     const p = await database()
       .prepare(
-        `SELECT reference,completed FROM payments WHERE id=? AND ${activeRecord("payment", "payments.id")}`,
+        `SELECT reference,completed,status FROM payments WHERE id=? AND ${activeRecord("payment", "payments.id")}`,
       )
       .bind(data.id)
-      .first<{ reference: string; completed: number }>();
+      .first<{ reference: string; completed: number; status: string }>();
     if (!p) throw new HttpError("Payment not found", 404);
     if (p.completed) return Response.redirect(appOrigin() + "/member", 303);
     try {
@@ -31,6 +31,8 @@ export async function GET(req: Request) {
           303,
         );
     } catch {}
+    if (p.status === "FAILED")
+      return Response.redirect(appOrigin() + "/?payment=unverified", 303);
     const checkout = await database()
       .prepare(
         "SELECT authorization_url FROM checkout_links WHERE payment_id=?",
