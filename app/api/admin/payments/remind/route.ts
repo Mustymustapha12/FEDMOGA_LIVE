@@ -50,6 +50,7 @@ export async function POST(req: Request) {
         ],
         url,
         "Continue my payment",
+        true,
       ),
       database(),
       null,

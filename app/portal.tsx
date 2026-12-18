@@ -158,6 +158,14 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
       setNotice(
         "Payment verification is pending. Enter your payment email and reference below to verify and continue.",
       );
+    if (params.get("payment") === "reminder-expired")
+      setNotice(
+        "This payment reminder is invalid or has expired. If you have paid, use your email and original reference to verify below. Otherwise, contact FEDMOGA for help with your checkout.",
+      );
+    if (params.get("payment") === "checkout-unavailable")
+      setNotice(
+        "This checkout link is unavailable. If you have paid, verify using your original payment reference below. Otherwise, contact FEDMOGA to check the old attempt before paying again.",
+      );
     if (params.get("payment") === "complete")
       setNotice(
         "This payment has already been used to complete a registration.",

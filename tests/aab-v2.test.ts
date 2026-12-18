@@ -193,6 +193,30 @@ test(
     assert.equal(pendingMail.to, "pending-v2@example.com");
     assert.match(pendingMail.html, /Pending &lt;Member&gt;/);
     assert.match(pendingMail.text, /\/api\/paystack\/resume\?token=/);
+    const resumeUrl = pendingMail.text.match(
+      /https?:\/\/[^\s]+\/api\/paystack\/resume\?token=[^\s]+/,
+    )?.[0];
+    assert.ok(resumeUrl);
+    assert.ok(pendingMail.html.includes(resumeUrl));
+    assert.match(pendingMail.html, /copy this address into your browser/);
+    const resumeResult = await realFetch(
+      base + new URL(resumeUrl).pathname + new URL(resumeUrl).search,
+      { redirect: "manual" },
+    );
+    assert.equal(resumeResult.status, 303);
+    assert.equal(
+      resumeResult.headers.get("location"),
+      origin + "/?payment=checkout-unavailable",
+    );
+    const badReminder = await realFetch(
+      base + "/api/paystack/resume?token=invalid",
+      { redirect: "manual" },
+    );
+    assert.equal(badReminder.status, 303);
+    assert.equal(
+      badReminder.headers.get("location"),
+      origin + "/?payment=reminder-expired",
+    );
     const pendingState = await (
       await call("/api/admin/members/state", undefined, root)
     ).json();
