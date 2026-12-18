@@ -177,12 +177,16 @@ test(
     );
     await db
       .prepare(
-        "UPDATE email_jobs SET created_at='2000-01-01T00:00:00.000Z' WHERE dedupe_key=?",
+        "UPDATE email_jobs SET created_at='2000-01-01T00:00:00.000Z',available_at='2999-01-01T00:00:00.000Z' WHERE dedupe_key=?",
       )
       .bind(jobKey)
       .run();
     assert.equal(
-      (await call("/api/admin/email/process", root.cookie, {})).status,
+      (await call("/api/admin/email/process", undefined, {})).status,
+      401,
+    );
+    assert.equal(
+      (await call("/api/admin/email/process", limited.cookie, {})).status,
       200,
     );
     assert.equal(

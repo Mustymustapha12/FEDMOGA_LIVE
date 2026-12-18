@@ -11,7 +11,11 @@ import {
   appOrigin,
   rateLimit,
 } from "../../../../../server/security";
-import { enqueueMail, brandedMail } from "../../../../../server/mail-jobs";
+import {
+  enqueueMail,
+  brandedMail,
+  processMailJobs,
+} from "../../../../../server/mail-jobs";
 import { audit } from "../../../../../server/database";
 export async function POST(req: Request) {
   try {
@@ -31,8 +35,9 @@ export async function POST(req: Request) {
       ),
       url =
         appOrigin() + "/api/paystack/resume?token=" + encodeURIComponent(token);
+    const key = "admin-checkout-reminder:" + id + ":" + crypto.randomUUID();
     await enqueueMail(
-      "checkout-reminder:" + id + ":" + crypto.randomUUID(),
+      key,
       brandedMail(
         p.email,
         "Complete your FEDMOGA registration payment",
@@ -50,9 +55,23 @@ export async function POST(req: Request) {
       null,
       id,
     );
-    await audit(admin.email, "payment.checkout_reminder", id);
+    const result = await processMailJobs(1, { now: true, key });
+    await audit(
+      admin.email,
+      result.sent
+        ? "payment.checkout_reminder"
+        : "payment.checkout_reminder.not_sent",
+      id,
+    );
+    if (!result.sent)
+      throw new HttpError(
+        result.failed
+          ? "Email could not be confirmed. Check the email queue and SMTP status."
+          : "No email was submitted by this request. Check the email queue.",
+        result.failed ? 503 : 409,
+      );
     return Response.json({
-      message: "Payment-completion reminder queued for email delivery",
+      message: "Payment reminder submitted to the mail server",
     });
   } catch (e) {
     return errorResponse(e);

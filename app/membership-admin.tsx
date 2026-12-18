@@ -226,7 +226,7 @@ export default function MembershipAdmin({
         </form>
         {superAdmin && (
           <div className="card">
-            <h3>V1 accounts & email delivery</h3>
+            <h3>Accounts for existing registrations</h3>
             <p>
               {data.unmigrated} registration records are not directly linked to
               an account. Accounts are matched by email and test/live mode;
@@ -242,31 +242,38 @@ export default function MembershipAdmin({
               Run again for batches above 100. Members do not register or pay
               the registration fee again. Account activation emails are queued.
             </p>
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => action("/api/admin/email/process", {})}
-            >
-              Process next 5 queued emails
-            </button>
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() =>
-                action("/api/admin/email/process", { retryFailed: true })
-              }
-            >
-              Retry failed emails
-            </button>
-            <p>
-              {data.mail.map((m: any) => m.status + ": " + m.total).join(" · ")}
-            </p>
-            <p>
-              Configure the scheduled email job in the deployment guide for
-              automatic receipts and reminders.
-            </p>
           </div>
         )}
+        <div className="card">
+          <h3>Email delivery</h3>
+          <p>
+            Send up to five queued emails now, including emails waiting for a
+            scheduled retry.
+          </p>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => action("/api/admin/email/process", {})}
+          >
+            Send next 5 unsent emails now
+          </button>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() =>
+              action("/api/admin/email/process", { retryFailed: true })
+            }
+          >
+            Retry failed emails now
+          </button>
+          <p>
+            {data.mail.map((m: any) => m.status + ": " + m.total).join(" · ")}
+          </p>
+          <p>
+            Configure the scheduled email job in the deployment guide for
+            automatic receipts and reminders.
+          </p>
+        </div>
       </div>
     </>
   );

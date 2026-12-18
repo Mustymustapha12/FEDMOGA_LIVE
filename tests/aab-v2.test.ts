@@ -4,12 +4,12 @@ import { createHmac } from "node:crypto";
 import nodemailer from "nodemailer";
 import { database, getPool } from "../server/database";
 import { Member } from "../server/members";
-import { digest } from "../server/security";
+import { digest, hashPassword } from "../server/security";
 import { decryptToken, putSetting, encryptSecret } from "../app/lib";
 import { initializeDues, verifyDues, finalizeDues } from "../server/dues";
 import { periodEnd, today, renewalPeriod } from "../server/calendar";
 import { scheduleDuesReminders } from "../server/reminders";
-import { processMailJobs } from "../server/mail-jobs";
+import { brandedMail, enqueueMail, processMailJobs } from "../server/mail-jobs";
 import { POST as webhook } from "../app/api/paystack/webhook/route";
 const base = process.env.FEDMOGA_APP_TEST_URL;
 after(async () => {
@@ -165,16 +165,28 @@ test(
       ).status,
       401,
     );
-    assert.equal(
-      (await call("/api/admin/payments/remind", { id: pendingId }, root))
-        .status,
-      200,
+    const checkoutReminder = await call(
+      "/api/admin/payments/remind",
+      { id: pendingId },
+      root,
+    );
+    assert.ok(
+      [200, 503].includes(checkoutReminder.status),
+      await checkoutReminder.clone().text(),
     );
     const pendingJob = await db
-      .prepare("SELECT payload_cipher FROM email_jobs WHERE payment_id=?")
+      .prepare(
+        "SELECT payload_cipher,status,attempts FROM email_jobs WHERE payment_id=?",
+      )
       .bind(pendingId)
-      .first<{ payload_cipher: string }>();
+      .first<{ payload_cipher: string; status: string; attempts: number }>();
     assert.ok(pendingJob);
+    assert.equal(pendingJob.attempts, 1);
+    assert.ok(
+      checkoutReminder.ok
+        ? pendingJob.status === "SENT"
+        : ["FAILED", "UNCERTAIN"].includes(pendingJob.status),
+    );
     const pendingMail = JSON.parse(
       await decryptToken(pendingJob.payload_cipher),
     );
@@ -482,6 +494,113 @@ test(
     assert.equal(
       (await call("/api/member/state", undefined, replacementCookie)).status,
       401,
+    );
+    const operatorEmail =
+      "password-admin-" + crypto.randomUUID() + "@example.invalid";
+    const operatorPassword = "Synthetic-operator-password-123";
+    await db
+      .prepare(
+        "INSERT INTO admins(id,email,role,password_hash,active,created_at) VALUES(?,?,'ADMIN',?,1,?)",
+      )
+      .bind(
+        crypto.randomUUID(),
+        operatorEmail,
+        await hashPassword(operatorPassword),
+        new Date().toISOString(),
+      )
+      .run();
+    const operator = await call("/api/auth/login", {
+      email: operatorEmail,
+      password: operatorPassword,
+    });
+    assert.equal(operator.status, 200);
+    const operatorCookie = operator.headers.get("set-cookie")!.split(";")[0];
+    const memberLogin = await call("/api/member/login", {
+      email,
+      password: "New-member-password-123",
+    });
+    assert.equal(memberLogin.status, 200);
+    const liveMemberCookie = memberLogin.headers
+      .get("set-cookie")!
+      .split(";")[0];
+    const action = "/api/admin/members/action";
+    const reset = {
+      action: "reset-password",
+      id: m.id,
+      password: "Admin-set-member-password-123",
+      confirmation: email,
+    };
+    assert.equal((await call(action, reset, liveMemberCookie)).status, 401);
+    assert.equal(
+      (
+        await call(
+          action,
+          { ...reset, confirmation: "other@example.invalid" },
+          operatorCookie,
+        )
+      ).status,
+      400,
+    );
+    assert.equal((await call(action, reset, operatorCookie)).status, 200);
+    assert.equal(
+      (await call("/api/member/state", undefined, liveMemberCookie)).status,
+      401,
+    );
+    assert.equal(
+      (
+        await call("/api/member/login", {
+          email,
+          password: "New-member-password-123",
+        })
+      ).status,
+      401,
+    );
+    assert.equal(
+      (await call("/api/member/login", { email, password: reset.password }))
+        .status,
+      200,
+    );
+    const superCookie = switchToAdmin.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("fedmoga_session="))!
+      .split(";")[0];
+    assert.equal(
+      (
+        await call(
+          action,
+          { ...reset, password: "Super-admin-set-member-456" },
+          superCookie,
+        )
+      ).status,
+      200,
+    );
+    const futureKey = "admin-send-now-test:" + crypto.randomUUID();
+    await enqueueMail(
+      futureKey,
+      brandedMail(
+        "synthetic-queue@example.invalid",
+        "Synthetic queue",
+        "Synthetic queue",
+        ["Test only"],
+      ),
+    );
+    await db
+      .prepare(
+        "UPDATE email_jobs SET created_at=?,available_at=? WHERE dedupe_key=?",
+      )
+      .bind("1990-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z", futureKey)
+      .run();
+    assert.equal(
+      (await call("/api/admin/email/process", {}, operatorCookie)).status,
+      200,
+    );
+    const attempted = await db
+      .prepare("SELECT attempts,status FROM email_jobs WHERE dedupe_key=?")
+      .bind(futureKey)
+      .first<{ attempts: number; status: string }>();
+    assert.equal(attempted?.attempts, 1);
+    assert.ok(
+      ["SENT", "FAILED", "UNCERTAIN"].includes(attempted?.status || ""),
     );
     for (const path of ["/", "/login"]) {
       const html = await (await call(path)).text();

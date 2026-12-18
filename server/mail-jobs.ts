@@ -58,25 +58,41 @@ async function reminderStillEligible(key: string) {
   );
 }
 
-export async function processMailJobs(limit = 5) {
+export async function processMailJobs(
+  limit = 5,
+  options: { now?: boolean; failedOnly?: boolean; key?: string } = {},
+) {
+  const availability = options.now ? "" : "available_at<=? AND ";
+  const pending = options.failedOnly
+    ? "status='FAILED' AND dedupe_key NOT LIKE 'dues-reminder-v2:%'"
+    : "(status='PENDING' OR (status='PROCESSING' AND locked_until<=?))";
+  const exact = options.key ? " AND dedupe_key=?" : "";
   const counts = { sent: 0, failed: 0 };
   for (let i = 0; i < Math.min(limit, 10); i++) {
     const job = await transaction(async (db) => {
       const now = new Date().toISOString();
       const row = await db
         .prepare(
-          `SELECT id,dedupe_key,payload_cipher,status,attempts FROM email_jobs WHERE available_at<=? AND (status='PENDING' OR (status='PROCESSING' AND locked_until<=?)) AND ${activeRecord("member", "email_jobs.member_id")} AND ${activeRecord("payment", "email_jobs.payment_id")} ORDER BY created_at LIMIT 1 FOR UPDATE`,
+          `SELECT id,dedupe_key,payload_cipher,status,attempts,payment_id,member_id FROM email_jobs WHERE (${availability}${pending})${exact} AND ${activeRecord("member", "email_jobs.member_id")} AND ${activeRecord("payment", "email_jobs.payment_id")} ORDER BY created_at LIMIT 1 FOR UPDATE`,
         )
-        .bind(now, now)
+        .bind(
+          ...(options.now ? [] : [now]),
+          ...(options.failedOnly ? [] : [now]),
+          ...(options.key ? [options.key] : []),
+        )
         .first<{
           id: string;
           dedupe_key: string;
           payload_cipher: string;
           status: string;
           attempts: number;
+          payment_id: string | null;
+          member_id: string | null;
         }>();
       if (!row) return null;
       const reminder = row.dedupe_key.startsWith(reminderPrefix);
+      const immediate =
+        options.now || row.dedupe_key.startsWith("admin-checkout-reminder:");
       if (
         row.dedupe_key.startsWith("admin-dues:") ||
         row.dedupe_key.startsWith("dues-reminder:")
@@ -89,7 +105,7 @@ export async function processMailJobs(limit = 5) {
           .run();
         return { skip: true } as const;
       }
-      if (reminder && row.status === "PROCESSING") {
+      if ((reminder || immediate) && row.status === "PROCESSING") {
         await db
           .prepare(
             "UPDATE email_jobs SET status='UNCERTAIN',locked_until=NULL,last_error=? WHERE id=?",
@@ -107,7 +123,7 @@ export async function processMailJobs(limit = 5) {
         )
         .bind(new Date(Date.now() + 5 * 60000).toISOString(), row.id)
         .run();
-      return { skip: false, reminder, ...row } as const;
+      return { skip: false, reminder, immediate, ...row } as const;
     });
     if (!job) break;
     if (job.skip) continue;
@@ -142,6 +158,45 @@ export async function processMailJobs(limit = 5) {
         );
         continue;
       }
+      if (
+        job.dedupe_key.startsWith("checkout-reminder:") ||
+        job.dedupe_key.startsWith("admin-checkout-reminder:")
+      ) {
+        const payment = await db
+          .prepare(
+            `SELECT id FROM ${activeTable("payment")} payments WHERE id=? AND status='PENDING' AND completed=0`,
+          )
+          .bind(job.payment_id)
+          .first();
+        if (!payment) {
+          await finish(
+            "SKIPPED",
+            "The registration payment no longer needs a reminder.",
+          );
+          continue;
+        }
+      }
+      if (
+        job.dedupe_key.startsWith("activation:") ||
+        job.dedupe_key.startsWith("reset:")
+      ) {
+        const token = await db
+          .prepare(
+            `SELECT t.token_hash FROM member_tokens t
+           JOIN ${activeTable("member")} m ON m.id=t.member_id
+           WHERE t.token_hash=? AND t.member_id=? AND t.used_at IS NULL AND t.expires_at>? AND m.enabled=1`,
+          )
+          .bind(
+            job.dedupe_key.split(":")[1],
+            job.member_id,
+            new Date().toISOString(),
+          )
+          .first();
+        if (!token) {
+          await finish("SKIPPED", "The account link is no longer active.");
+          continue;
+        }
+      }
       const mail = JSON.parse(await decryptToken(job.payload_cipher)) as Mail;
       if (job.reminder)
         await db
@@ -155,7 +210,9 @@ export async function processMailJobs(limit = 5) {
       const classification =
         error instanceof MailDeliveryError ? error.outcome : "failed";
       const retry =
-        job.attempts < 9 && (!job.reminder || classification === "retry");
+        !job.immediate &&
+        job.attempts < 9 &&
+        (!job.reminder || classification === "retry");
       const next = retry
         ? new Date(
             Date.now() + Math.min(60, 2 ** job.attempts) * 60000,
@@ -163,7 +220,7 @@ export async function processMailJobs(limit = 5) {
         : null;
       const status = retry
         ? "PENDING"
-        : job.reminder && classification === "uncertain"
+        : (job.reminder || job.immediate) && classification === "uncertain"
           ? "UNCERTAIN"
           : "FAILED";
       const reason = job.reminder

@@ -409,7 +409,7 @@ export function RegistrationView({
                       onClick={() =>
                         run(
                           () => paymentAction("remind", record.id),
-                          "Payment reminder queued",
+                          "Payment reminder submitted to the mail server",
                         )
                       }
                     >

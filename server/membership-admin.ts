@@ -16,6 +16,7 @@ type MemberListRow = {
   preferredPlan: string;
   paidUntil: string | null;
   enabled: number;
+  emailVerified: number;
   outstanding: number | string;
 };
 
@@ -139,7 +140,7 @@ export async function memberScope(params: URLSearchParams) {
   // The existing calendar rule is inclusive through grace days. The bound
   // cutoffs express membershipStatus for SQL filtering and accurate paging.
   const classified = `WITH member_status AS (
-    SELECT m.id, m.name, m.email, m.phone, m.enabled, m.created_at, NULLIF(m.paid_until,'') AS paidUntil, r.number,
+    SELECT m.id, m.name, m.email, m.phone, m.enabled, m.email_verified_at IS NOT NULL AS emailVerified, m.created_at, NULLIF(m.paid_until,'') AS paidUntil, r.number,
            CASE WHEN BINARY m.preferred_plan IN ('monthly','quarterly','annually')
                 THEN m.preferred_plan ELSE 'monthly' END AS preferredPlan,
            CASE
@@ -226,7 +227,7 @@ export async function listMembers(params: URLSearchParams) {
       .prepare(
         classified +
           `
-      SELECT id,name,email,phone,number,status,enabled,preferredPlan,paidUntil,outstanding
+      SELECT id,name,email,phone,number,status,enabled,emailVerified,preferredPlan,paidUntil,outstanding
       FROM member_balances` +
           where +
           ` ORDER BY created_at ${direction}, id ${direction} LIMIT ? OFFSET ?`,

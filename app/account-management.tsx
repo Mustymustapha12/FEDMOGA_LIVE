@@ -104,6 +104,126 @@ export function DeactivateAccountButton({
   );
 }
 
+function ResetMemberPassword({
+  id,
+  name,
+  email,
+  onSuccess,
+}: {
+  id: string;
+  name: string;
+  email: string;
+  onSuccess: (message: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => {
+          setError("");
+          setOpen(true);
+        }}
+      >
+        Reset password
+      </button>
+      {open && (
+        <RecordDialog
+          title="Reset member password"
+          onClose={() => {
+            if (!busy) setOpen(false);
+          }}
+        >
+          <p>
+            {name} · {email}
+          </p>
+          <p>
+            The new password replaces the current one immediately and signs this
+            member out of all devices.
+          </p>
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              const password = fields.get("password");
+              if (password !== fields.get("repeat")) {
+                setError("The passwords must match.");
+                return;
+              }
+              setBusy(true);
+              setError("");
+              try {
+                const response = await fetch("/api/admin/members/action", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "reset-password",
+                    id,
+                    password,
+                    confirmation: fields.get("confirmation"),
+                  }),
+                });
+                const result = await response.json();
+                if (!response.ok)
+                  throw new Error(result.error || "Password reset failed.");
+                setOpen(false);
+                onSuccess(result.message);
+              } catch (failure) {
+                setError(
+                  failure instanceof Error
+                    ? failure.message
+                    : "Password reset failed.",
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <label>
+              Confirm member email
+              <input
+                name="confirmation"
+                type="email"
+                required
+                autoComplete="off"
+              />
+            </label>
+            <label>
+              New password
+              <input
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={128}
+                required
+              />
+            </label>
+            <label>
+              Repeat new password
+              <input
+                name="repeat"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={128}
+                required
+              />
+            </label>
+            <button disabled={busy}>
+              {busy ? "Resetting…" : "Confirm password reset"}
+            </button>
+            {error && <p role="alert">{error}</p>}
+          </form>
+        </RecordDialog>
+      )}
+    </>
+  );
+}
+
 export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
   const [draft, setDraft] = useState("");
   const [email, setEmail] = useState("");
@@ -222,6 +342,14 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
                         {m.enabled ? "Enabled" : "Disabled"}
                       </td>
                       <td data-label="Action">
+                        {!!m.enabled && !!m.emailVerified && (
+                          <ResetMemberPassword
+                            id={m.id}
+                            name={m.name}
+                            email={m.email}
+                            onSuccess={setMessage}
+                          />
+                        )}
                         {m.email.toLowerCase() !== actorEmail.toLowerCase() && (
                           <DeleteEntryButton
                             kind="member"
