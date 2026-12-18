@@ -1,7 +1,9 @@
+import { processMailJobs } from "../../../../../server/mail-jobs";
 import { lockAdminAccounts } from "../../../../../server/account-lifecycle";
 import { activeRecord } from "../../../../../server/active-records";
 import { database, requireAdmin, errorResponse } from "../../../../lib";
 import {
+  digest,
   readJson,
   HttpError,
   hashPassword,
@@ -66,6 +68,35 @@ export async function POST(req: Request) {
       return Response.json({
         message:
           "Member password reset. Previous sessions and reset links were revoked.",
+      });
+    }
+    if (action === "send-activation") {
+      await rateLimit("admin-activation:" + id, 3, 3600_000);
+      const key = await transaction(async (db) => {
+        await lockAdminAccounts(db, admin);
+        const member = await db
+          .prepare(
+            `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")} FOR UPDATE`,
+          )
+          .bind(id)
+          .first<Member>();
+        if (!member?.enabled || member.email_verified_at)
+          throw new HttpError(
+            "Activation requires an enabled member whose email is unverified.",
+            409,
+          );
+        const token = await issueAccountLink(member, "activation", db);
+        await audit(admin.email, "member.activation.requested", id, db);
+        return "activation:" + digest(token);
+      });
+      const result = await processMailJobs(1, { now: true, key });
+      if (!result.sent)
+        throw new HttpError(
+          "Activation email submission could not be confirmed. Check email delivery in Membership Settings.",
+          503,
+        );
+      return Response.json({
+        message: "Activation email submitted to the mail server.",
       });
     }
     if (action === "activation")

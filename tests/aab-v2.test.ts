@@ -574,6 +574,61 @@ test(
       ).status,
       200,
     );
+    const unverified = await db
+      .prepare(
+        "SELECT id,email_verified_at FROM members WHERE email=? AND mode='test'",
+      )
+      .bind("other-v2@example.com")
+      .first<{ id: string; email_verified_at: string | null }>();
+    assert.ok(unverified);
+    assert.equal(unverified.email_verified_at, null);
+    const activation = { action: "send-activation", id: unverified.id };
+    assert.equal(
+      (await call(action, activation, liveMemberCookie)).status,
+      401,
+    );
+    assert.equal(
+      (await call(action, { ...activation, id: m.id }, operatorCookie)).status,
+      409,
+    );
+    const activationStart = await call(action, activation, operatorCookie);
+    assert.ok(
+      [200, 503].includes(activationStart.status),
+      await activationStart.clone().text(),
+    );
+    const activationJob = await db
+      .prepare(
+        "SELECT j.status,j.attempts,j.payload_cipher FROM email_jobs j JOIN member_tokens t ON j.dedupe_key=CONCAT('activation:',t.token_hash) WHERE t.member_id=? AND t.used_at IS NULL",
+      )
+      .bind(unverified.id)
+      .first<{ status: string; attempts: number; payload_cipher: string }>();
+    assert.ok(activationJob);
+    assert.equal(activationJob.attempts, 1);
+    assert.ok(
+      activationStart.ok
+        ? activationJob.status === "SENT"
+        : ["FAILED", "UNCERTAIN"].includes(activationJob.status),
+    );
+    const activationMail = JSON.parse(
+      await decryptToken(activationJob.payload_cipher),
+    );
+    const activationToken = activationMail.text.match(
+      /account=([a-f0-9]{64})/,
+    )[1];
+    assert.equal(
+      (
+        await call("/api/member/account/complete", {
+          token: activationToken,
+          password: "New-activation-password-456",
+        })
+      ).status,
+      200,
+    );
+    const activated = await db
+      .prepare("SELECT email_verified_at FROM members WHERE id=?")
+      .bind(unverified.id)
+      .first<{ email_verified_at: string | null }>();
+    assert.ok(activated?.email_verified_at);
     const futureKey = "admin-send-now-test:" + crypto.randomUUID();
     await enqueueMail(
       futureKey,

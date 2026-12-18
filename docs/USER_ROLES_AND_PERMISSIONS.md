@@ -34,3 +34,5 @@ Successful actions append `account.deactivation.succeeded` in the same transacti
 Both administrator roles can use the report, streaming CSV, and dues reminder endpoints. Reminder previews are tied to the initiating administrator and require explicit same-origin confirmation. Members and visitors cannot access reports, exports, or reminder history. SMTP configuration remains Super Admin-only. Both administrator roles can send eligible queued mail and retry eligible failed mail immediately.
 
 Admin and Super Admin can reset the password of an enabled member with a verified email from **Admin Users → Member accounts**. A direct reset requires confirming the member's email, revokes sessions and outstanding account links, and records the administrator email and member ID in the audit event. The separate administrator password reset stays Super Admin-only.
+
+For enabled members awaiting email verification, Admin Users shows **Send activation email**. Both administrator roles can submit a private activation link immediately. The member uses that link to verify their email and choose their password.

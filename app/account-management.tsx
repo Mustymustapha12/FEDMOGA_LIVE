@@ -233,6 +233,31 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
   const [data, setData] = useState<MemberList | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [sendingActivation, setSendingActivation] = useState(false);
+  async function sendActivation(id: string) {
+    setSendingActivation(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/members/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action: "send-activation" }),
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Unable to send the activation email.");
+      setMessage(result.message);
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "Unable to send the activation email.",
+      );
+    } finally {
+      setSendingActivation(false);
+    }
+  }
   useEffect(() => {
     const controller = new AbortController();
     fetch(
@@ -339,7 +364,11 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
                       </td>
                       <td data-label="Role">Member</td>
                       <td data-label="Sign-in access">
-                        {m.enabled ? "Enabled" : "Disabled"}
+                        {!m.enabled
+                          ? "Disabled"
+                          : m.emailVerified
+                            ? "Enabled"
+                            : "Awaiting email verification"}
                       </td>
                       <td data-label="Action">
                         {!!m.enabled && !!m.emailVerified && (
@@ -349,6 +378,17 @@ export default function MemberAccounts({ actorEmail }: { actorEmail: string }) {
                             email={m.email}
                             onSuccess={setMessage}
                           />
+                        )}
+                        {!!m.enabled && !m.emailVerified && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={sendingActivation}
+                            onClick={() => void sendActivation(m.id)}
+                            aria-label={"Send activation email to " + m.name}
+                          >
+                            Send activation email
+                          </button>
                         )}
                         {m.email.toLowerCase() !== actorEmail.toLowerCase() && (
                           <DeleteEntryButton
