@@ -1,3 +1,7 @@
+import {
+  badgeMailPrefix,
+  queueMemberBadge,
+} from "../../../server/member-badge";
 import { activeRecord } from "../../../server/active-records";
 import { processMailJobs } from "../../../server/mail-jobs";
 import { emailConfiguration } from "../../../server/email";
@@ -93,23 +97,26 @@ export async function POST(req: Request) {
           new Date().toISOString(),
         )
         .run();
-      await createMemberForRegistration(id, db);
+      const member = await createMemberForRegistration(id, db);
       await db
         .prepare(
           "UPDATE payments SET completed=1,token_hash=NULL,token_cipher=NULL,token_expires_at=NULL WHERE id=?",
         )
         .bind(paymentId)
         .run();
-      return { id, number };
+      if (member.memberId) await queueMemberBadge(member.memberId, db);
+      return { id, number, memberId: member.memberId };
     });
     if ((await emailConfiguration()).configured) {
       try {
+        if (result.memberId)
+          await processMailJobs(1, { key: badgeMailPrefix + result.memberId });
         await processMailJobs(1);
       } catch {
         console.error("Account email queued for retry");
       }
     }
-    return Response.json(result);
+    return Response.json({ id: result.id, number: result.number });
   } catch (e) {
     return errorResponse(e);
   }

@@ -136,6 +136,47 @@ test(
       (await call("/api/admin/members/state", undefined, memberCookie)).status,
       401,
     );
+    const duesSettings = "/api/admin/members/settings";
+    await putSetting("dues_collection_start", "");
+    assert.equal(
+      (await call("/api/dues/initialize", { plan: "monthly" }, memberCookie))
+        .status,
+      409,
+    );
+    assert.equal(
+      (await call(duesSettings, { collecting: true }, memberCookie)).status,
+      401,
+    );
+    const paused = await (
+      await call("/api/member/state", undefined, memberCookie)
+    ).json();
+    assert.equal(paused.config.collecting, false);
+    assert.equal(paused.member.status, "active");
+    assert.equal(
+      (await call(duesSettings, { collecting: true }, root)).status,
+      200,
+    );
+    const started = await (
+      await call("/api/member/state", undefined, memberCookie)
+    ).json();
+    assert.equal(started.config.startsOn, today());
+    assert.equal(started.member.status, "overdue");
+    await putSetting("dues_collection_start", "2000-01-01");
+    assert.equal((await call("/api/member/badge")).status, 401);
+    const badge = await call("/api/member/badge", undefined, memberCookie);
+    assert.equal(badge.status, 200);
+    assert.equal(badge.headers.get("content-type"), "application/pdf");
+    assert.match(
+      Buffer.from(await badge.arrayBuffer()).toString("ascii", 0, 8),
+      /^%PDF-/,
+    );
+    const verification = await (await call("/verify-badge/" + m.id)).text();
+    assert.match(verification, /V2 Member/);
+    assert.doesNotMatch(verification, /v2-member@example.com/);
+    assert.equal(
+      (await call("/api/member/badge", {}, memberCookie)).status,
+      200,
+    );
     const pendingId = crypto.randomUUID();
     await db
       .prepare(

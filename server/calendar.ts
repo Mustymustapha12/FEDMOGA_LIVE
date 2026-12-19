@@ -55,9 +55,14 @@ export function membershipStatus(
   enabled: number,
   graceDays: number,
   date = today(),
+  startsOn?: string | null,
 ): "active" | "overdue" | "inactive" {
   if (!enabled) return "inactive";
+  if (startsOn === null || (startsOn && startsOn > date)) return "active";
   if (paidUntil && paidUntil >= date) return "active";
   const anchor = paidUntil ? addDays(paidUntil, 1) : createdAt.slice(0, 10);
-  return date <= addDays(anchor, graceDays) ? "overdue" : "inactive";
+  return date <=
+    addDays(startsOn && startsOn > anchor ? startsOn : anchor, graceDays)
+    ? "overdue"
+    : "inactive";
 }

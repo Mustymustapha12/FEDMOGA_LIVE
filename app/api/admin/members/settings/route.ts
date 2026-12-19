@@ -1,11 +1,44 @@
 import { requireAdmin, errorResponse, putSetting } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
-import { transaction } from "../../../../../server/database";
-import { plans } from "../../../../../server/calendar";
+import { audit, transaction } from "../../../../../server/database";
+import { plans, today } from "../../../../../server/calendar";
 export async function POST(req: Request) {
   try {
     const admin = await requireAdmin(),
       input = await readJson(req);
+    if (typeof input.collecting === "boolean") {
+      await requireAdmin(true);
+      const result = await transaction(async (db) => {
+        // Insert a row before locking so the first update and all later toggles serialize.
+        await db
+          .prepare(
+            "INSERT IGNORE INTO settings(`key`,value) VALUES('dues_collection_start','')",
+          )
+          .run();
+        const row = await db
+          .prepare(
+            "SELECT value FROM settings WHERE `key`='dues_collection_start' FOR UPDATE",
+          )
+          .first<{ value: string }>();
+        const start = input.collecting ? row?.value || today() : "";
+        await putSetting("dues_collection_start", start, db);
+        if (start !== row?.value)
+          await audit(
+            admin.email,
+            input.collecting
+              ? "dues.collection_started"
+              : "dues.collection_paused",
+            start,
+            db,
+          );
+        return start;
+      });
+      return Response.json({
+        message: result
+          ? "Dues collection starts on " + result + " (Lagos time)."
+          : "Dues collection paused.",
+      });
+    }
     for (const plan of plans)
       if (
         !Number.isInteger(Number(input[plan])) ||

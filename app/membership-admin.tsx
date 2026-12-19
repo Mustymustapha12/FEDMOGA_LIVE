@@ -134,6 +134,34 @@ export default function MembershipAdmin({
           marginTop: 24,
         }}
       >
+        <section className="card">
+          <h3>Dues collection</h3>
+          <p>
+            {data.config.collecting
+              ? "Collecting since " + data.config.startsOn + " (Lagos time)."
+              : "Paused. Outstanding dues and payment reminders are suspended."}
+          </p>
+          {superAdmin && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    data.config.collecting
+                      ? "Pause dues collection?"
+                      : "Start dues collection today in Lagos?",
+                  )
+                )
+                  void action("/api/admin/members/settings", {
+                    collecting: !data.config.collecting,
+                  });
+              }}
+            >
+              {data.config.collecting ? "Pause collection" : "Start collection"}
+            </button>
+          )}
+        </section>
         <form
           className="card"
           onSubmit={(e) => {
@@ -222,7 +250,9 @@ export default function MembershipAdmin({
             <input type="checkbox" name="confirmed" required /> I checked the
             bank records and confirm payment was received.
           </label>
-          <button disabled={busy}>Approve dues and renew</button>
+          <button disabled={busy || !data.config.collecting}>
+            Approve dues and renew
+          </button>
         </form>
         {superAdmin && (
           <div className="card">

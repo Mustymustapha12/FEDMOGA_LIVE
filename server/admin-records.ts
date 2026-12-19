@@ -167,6 +167,7 @@ export async function memberDetail(id: string) {
     member.enabled,
     config.graceDays,
     date,
+    config.startsOn,
   );
   const plan = validPlan(member.preferredPlan)
     ? member.preferredPlan

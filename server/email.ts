@@ -127,6 +127,7 @@ export async function sendEmail(
   subject: string,
   text: string,
   html?: string,
+  badge?: Buffer,
 ) {
   const { config, missing } = await effectiveSmtp();
   if (!config)
@@ -150,6 +151,15 @@ export async function sendEmail(
       text,
       html: brandedHtml,
       attachments: [
+        ...(badge
+          ? [
+              {
+                filename: "FEDMOGA-membership-badge.pdf",
+                content: badge,
+                contentType: "application/pdf",
+              },
+            ]
+          : []),
         {
           filename: "fedmoga-logo.jpg",
           content: logo,

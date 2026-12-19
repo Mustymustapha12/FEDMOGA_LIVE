@@ -731,7 +731,9 @@ export default function MemberManagement({
     setFeedback(null);
     try {
       const result = await read<{ message: string }>(
-        "/api/admin/members/action",
+        actionName === "badge"
+          ? "/api/admin/members/badge"
+          : "/api/admin/members/action",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -761,6 +763,15 @@ export default function MemberManagement({
           >
             {member.emailVerified ? "Password reset email" : "Activation email"}
           </button>
+          {superAdmin && !!member.enabled && (
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => action(member, "badge")}
+            >
+              Email membership badge
+            </button>
+          )}
           {superAdmin &&
             (member.enabled ? (
               <DeactivateAccountButton

@@ -111,5 +111,5 @@ export async function createMemberForRegistration(
     .bind(id)
     .first<Member>();
   await issueAccountLink(member!, "activation", db);
-  return { created: true, duplicate: false };
+  return { created: true, duplicate: false, memberId: id };
 }

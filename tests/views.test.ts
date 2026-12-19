@@ -21,6 +21,7 @@ test(
     const runId = randomUUID();
     const now = new Date().toISOString();
     const date = today();
+    await putSetting("dues_collection_start", "2000-01-01");
     await putSetting("dues_monthly", "1100");
     await putSetting("dues_quarterly", "2700");
     await putSetting("dues_annually", "8500");

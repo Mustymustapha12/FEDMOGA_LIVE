@@ -302,7 +302,11 @@ export default function MemberPortal() {
                   >
                     <div className="card">
                       <small>Paid through</small>
-                      <h2>{data.member.paidUntil || "Dues not paid yet"}</h2>
+                      <h2>
+                        {!data.config.collecting
+                          ? "Dues collection paused"
+                          : data.member.paidUntil || "Dues not paid yet"}
+                      </h2>
                       <p>
                         Registration is a one-time fee. Membership dues are
                         separate.
@@ -333,7 +337,41 @@ export default function MemberPortal() {
                     </div>
                   </div>
                   <div className="toolbar">
-                    <button onClick={() => setTab("dues")}>
+                    <a
+                      className="secondary"
+                      href="/api/member/badge"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      Open or print badge (PDF)
+                    </a>
+                    <a
+                      className="secondary"
+                      href="/api/member/badge"
+                      download="FEDMOGA-membership-badge.pdf"
+                    >
+                      Download badge
+                    </a>
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          notice((await api("/api/member/badge", {})).message);
+                        } catch (error) {
+                          notice(String(error), "danger");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Email my badge
+                    </button>
+                    <button
+                      disabled={!data.config.collecting}
+                      onClick={() => setTab("dues")}
+                    >
                       Pay Dues / Renew
                     </button>
                     <button
@@ -375,7 +413,10 @@ export default function MemberPortal() {
                   </button>
                 </section>
               )}
-              {tab === "dues" && (
+              {tab === "dues" && !data.config.collecting && (
+                <p className="notice">FEDMOGA dues collection is paused.</p>
+              )}
+              {tab === "dues" && data.config.collecting && (
                 <section className="card" style={{ marginTop: 24 }}>
                   <h2>Pay dues / renew membership</h2>
                   <label>

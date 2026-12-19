@@ -14,7 +14,20 @@ export async function duesConfig() {
       ]),
     ),
   );
-  return { prices, graceDays: Number(await setting("dues_grace_days", "30")) };
+  const start = await setting("dues_collection_start");
+  const startsOn = /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : null;
+  return {
+    prices,
+    startsOn,
+    collecting: startsOn !== null && startsOn <= today(),
+    graceDays: Number(await setting("dues_grace_days", "30")),
+  };
+}
+export async function requireDuesCollection() {
+  const config = await duesConfig();
+  if (!config.collecting)
+    throw new HttpError("FEDMOGA dues collection is paused.", 409);
+  return config;
 }
 export type DuesPayment = {
   id: string;
@@ -130,6 +143,7 @@ export async function verifyDues(reference: string) {
   return finalizeDues(p.id, today(), undefined, Number(verified.data.amount));
 }
 export async function initializeDues(member: Member, plan: unknown) {
+  await requireDuesCollection();
   if (!validPlan(plan))
     throw new HttpError("Choose monthly, quarterly or annual dues");
   const amount = Number(await setting("dues_" + plan, "0")) * 100;

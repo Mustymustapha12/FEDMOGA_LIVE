@@ -1,3 +1,4 @@
+import { badgeMailPrefix, badgeMember, badgePdf } from "./member-badge";
 import { activeRecord, activeTable } from "./active-records";
 import { database, transaction } from "./database";
 import { encryptToken, decryptToken, setting } from "../app/lib";
@@ -205,7 +206,19 @@ export async function processMailJobs(
           )
           .bind(new Date().toISOString(), job.dedupe_key)
           .run();
-      await sendEmail(mail.to, mail.subject, mail.text, mail.html);
+      let badge: Buffer | undefined;
+      if (job.dedupe_key.startsWith(badgeMailPrefix)) {
+        const member = job.member_id ? await badgeMember(job.member_id) : null;
+        if (!member?.enabled || member.email !== mail.to) {
+          await finish(
+            "SKIPPED",
+            "Membership badge is no longer available for this recipient.",
+          );
+          continue;
+        }
+        badge = await badgePdf(member);
+      }
+      await sendEmail(mail.to, mail.subject, mail.text, mail.html, badge);
     } catch (error) {
       const classification =
         error instanceof MailDeliveryError ? error.outcome : "failed";

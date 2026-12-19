@@ -8,6 +8,7 @@ import {
 import { duesConfig } from "../../../../../server/dues";
 import {
   membershipStatus,
+  today,
   renewalPeriod,
   validPlan,
 } from "../../../../../server/calendar";
@@ -42,6 +43,8 @@ export async function GET() {
         m.created_at,
         m.enabled,
         config.graceDays,
+        today(),
+        config.startsOn,
       ),
       nextAmount:
         config.prices[

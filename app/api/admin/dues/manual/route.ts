@@ -3,7 +3,10 @@ import { requireAdmin, errorResponse, setting } from "../../../../lib";
 import { readJson, HttpError } from "../../../../../server/security";
 import { transaction } from "../../../../../server/database";
 import { validPlan, today } from "../../../../../server/calendar";
-import { finalizeDues } from "../../../../../server/dues";
+import {
+  finalizeDues,
+  requireDuesCollection,
+} from "../../../../../server/dues";
 export async function POST(req: Request) {
   try {
     const admin = await requireAdmin(),
@@ -34,6 +37,9 @@ export async function POST(req: Request) {
       throw new HttpError("Enter a valid payment date");
     if (!/^[A-Z0-9][A-Z0-9._:/-]{2,99}$/.test(external))
       throw new HttpError("Enter a unique bank reference");
+    const config = await requireDuesCollection();
+    if (config.startsOn && date < config.startsOn)
+      throw new HttpError("Payment date precedes dues collection.");
     const fee = Number(await setting("dues_" + input.plan, "0"));
     if (fee <= 0 || Number(amount) < fee)
       throw new HttpError(

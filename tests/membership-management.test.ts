@@ -59,6 +59,7 @@ test(
     const realFetch = globalThis.fetch;
     const original = await Promise.all(
       [
+        "dues_collection_start",
         "dues_monthly",
         "dues_quarterly",
         "dues_annually",
@@ -67,6 +68,7 @@ test(
       ].map(async (key) => [key, await setting(key)] as const),
     );
     for (const [key, val] of [
+      ["dues_collection_start", "2000-01-01"],
       ["dues_monthly", "1100"],
       ["dues_quarterly", "2900"],
       ["dues_annually", "8700"],

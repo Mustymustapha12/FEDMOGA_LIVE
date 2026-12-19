@@ -145,8 +145,9 @@ export async function memberScope(params: URLSearchParams) {
                 THEN m.preferred_plan ELSE 'monthly' END AS preferredPlan,
            CASE
              WHEN m.enabled=0 THEN 'inactive'
+             WHEN ?=0 THEN 'active'
              WHEN m.paid_until>=? THEN 'active'
-             WHEN m.paid_until>=? OR ((m.paid_until IS NULL OR m.paid_until='') AND LEFT(m.created_at,10)>=?) THEN 'overdue'
+             WHEN ?>=? OR m.paid_until>=? OR ((m.paid_until IS NULL OR m.paid_until='') AND LEFT(m.created_at,10)>=?) THEN 'overdue'
              ELSE 'inactive' END AS status
     FROM ${activeTable("member")} m JOIN ${activeTable("registration")} r ON r.id=m.registration_id
     WHERE m.mode=?
@@ -158,7 +159,10 @@ export async function memberScope(params: URLSearchParams) {
     FROM member_status
   )`;
   const common = [
+    Number(config.collecting),
     date,
+    config.startsOn || "",
+    cutoff,
     paidCutoff,
     cutoff,
     mode,

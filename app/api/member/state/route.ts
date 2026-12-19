@@ -34,6 +34,8 @@ export async function GET() {
             m.created_at,
             m.enabled,
             config.graceDays,
+            today(),
+            config.startsOn,
           ),
           emailVerified: true,
         },

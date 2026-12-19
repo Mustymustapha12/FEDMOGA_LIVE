@@ -13,6 +13,7 @@ import { enqueueDuesReminder } from "./dues-reminders";
 export async function scheduleDuesReminders(date = today()) {
   const mode = await setting("paystack_mode", "test");
   const config = await duesConfig();
+  if (!config.collecting) return { eligible: 0 };
   let queued = 0;
   let after = "";
   for (;;) {
@@ -32,7 +33,11 @@ export async function scheduleDuesReminders(date = today()) {
           ? member.preferred_plan
           : "monthly";
         const due =
-          member.paid_until || periodEnd(member.created_at.slice(0, 10), plan);
+          member.paid_until ||
+          periodEnd(
+            [member.created_at.slice(0, 10), config.startsOn!].sort()[1],
+            plan,
+          );
         if (![1, 7, 30].some((days) => addDays(due, days) === date)) continue;
         if (
           await enqueueDuesReminder(

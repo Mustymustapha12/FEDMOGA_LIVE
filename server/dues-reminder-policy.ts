@@ -30,9 +30,11 @@ export function eligibleReminder(
     member.enabled,
     config.graceDays,
     date,
+    config.startsOn,
   );
   const amount = config.prices[plan];
   if (
+    !config.collecting ||
     !member.enabled ||
     status === "active" ||
     amount <= 0 ||

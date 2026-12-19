@@ -81,6 +81,7 @@ test(
     const actorPassword = "Synthetic-report-tests-123";
     const hash = await hashPassword(actorPassword);
     const provider = "FEDMOGA-" + randomUUID();
+    await putSetting("dues_collection_start", "2000-01-01");
     await putSetting("paystack_mode", "test");
     for (const [key, value] of [
       ["monthly", "1000"],
@@ -853,7 +854,9 @@ test(
     assert.equal(
       (
         await json(
-          report + "kind=registrations&reference=" + rejectedBank.externalReference,
+          report +
+            "kind=registrations&reference=" +
+            rejectedBank.externalReference,
           root.cookie,
         )
       ).total,
@@ -878,7 +881,9 @@ test(
     assert.equal(
       (
         await json(
-          report + "kind=registrations&reference=" + rejectedBank.externalReference,
+          report +
+            "kind=registrations&reference=" +
+            rejectedBank.externalReference,
           root.cookie,
         )
       ).total,
