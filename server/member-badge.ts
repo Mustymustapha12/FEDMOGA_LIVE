@@ -10,15 +10,50 @@ import { duesConfig } from "./dues";
 import { brandedMail, enqueueMail } from "./mail-jobs";
 
 export const badgeMailPrefix = "member-badge:";
+const badgeSource = `FROM ${activeTable("member")} m
+    JOIN ${activeTable("registration")} r ON r.id=m.registration_id
+    JOIN ${activeTable("payment")} p ON p.id=r.payment_id`;
+const badgeEligibility =
+  "p.status='SUCCESS' AND p.completed=1 AND p.mode=m.mode";
+const bulkBadgePrefix = badgeMailPrefix + "bulk:";
+export const badgeBatchSize = 50;
+
+export async function badgeBatch(mode: string) {
+  return database()
+    .prepare(
+      `SELECT m.id,m.name,m.email,COUNT(*) OVER() AS total ${badgeSource}
+     LEFT JOIN email_jobs bulk_job ON bulk_job.dedupe_key=CONCAT('${bulkBadgePrefix}',m.id)
+     WHERE bulk_job.id IS NULL AND m.enabled=1 AND m.mode=? AND ${badgeEligibility}
+       AND m.email LIKE '%_@_%._%'
+     ORDER BY m.name,m.id LIMIT ?`,
+    )
+    .bind(mode, badgeBatchSize)
+    .all<{ id: string; name: string; email: string; total: number }>();
+}
+
+export async function queueBulkBadge(
+  id: string,
+  email: string,
+  mode: string,
+  db = database(),
+) {
+  const member = await badgeMember(id, db);
+  if (!member?.enabled || member.email !== email || member.mode !== mode)
+    return false;
+  return enqueueMail(
+    bulkBadgePrefix + member.id,
+    badgeEmail(member),
+    db,
+    member.id,
+  );
+}
+
 export async function badgeMember(id: string, db = database()) {
   if (!/^[a-f0-9-]{36}$/i.test(id)) return null;
   return db
     .prepare(
       `SELECT m.id,m.name,m.email,m.enabled,m.paid_until,m.created_at,m.mode,r.number
-    FROM ${activeTable("member")} m
-    JOIN ${activeTable("registration")} r ON r.id=m.registration_id
-    JOIN ${activeTable("payment")} p ON p.id=r.payment_id
-    WHERE m.id=? AND p.status='SUCCESS' AND p.completed=1`,
+    ${badgeSource} WHERE m.id=? AND ${badgeEligibility}`,
     )
     .bind(id)
     .first<{

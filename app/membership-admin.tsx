@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import BulkMemberBadges from "./bulk-member-badges";
 import MemberReport from "./member-report";
 import { RegistrationView } from "./admin-record-view";
 import { defaultSections } from "./form-config";
@@ -162,6 +163,7 @@ export default function MembershipAdmin({
             </button>
           )}
         </section>
+        {superAdmin && <BulkMemberBadges />}
         <form
           className="card"
           onSubmit={(e) => {

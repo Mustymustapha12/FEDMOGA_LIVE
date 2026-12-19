@@ -177,6 +177,49 @@ test(
       (await call("/api/member/badge", {}, memberCookie)).status,
       200,
     );
+    const bulkBadges = "/api/admin/members/badge/bulk";
+    assert.equal(
+      (await call(bulkBadges, { action: "preview" }, memberCookie)).status,
+      401,
+    );
+    assert.equal(
+      (await call(bulkBadges, { action: "confirm", confirmed: true }, root))
+        .status,
+      400,
+    );
+    const previewResponse = await call(bulkBadges, { action: "preview" }, root);
+    assert.equal(
+      previewResponse.status,
+      200,
+      await previewResponse.clone().text(),
+    );
+    const preview = await previewResponse.json();
+    assert.ok(
+      preview.recipients.some(
+        (recipient: { id: string }) => recipient.id === m.id,
+      ),
+    );
+    assert.ok(preview.recipients.length <= 50);
+    const confirmation = {
+      action: "confirm",
+      confirmed: true,
+      token: preview.token,
+    };
+    const firstBatch = await call(bulkBadges, confirmation, root);
+    assert.equal(firstBatch.status, 200, await firstBatch.clone().text());
+    assert.equal((await firstBatch.json()).queued, preview.recipients.length);
+    assert.equal(
+      (await (await call(bulkBadges, confirmation, root)).json()).queued,
+      0,
+    );
+    const nextPreview = await (
+      await call(bulkBadges, { action: "preview" }, root)
+    ).json();
+    assert.ok(
+      nextPreview.recipients.every(
+        (recipient: { id: string }) => recipient.id !== m.id,
+      ),
+    );
     const pendingId = crypto.randomUUID();
     await db
       .prepare(
@@ -435,6 +478,13 @@ test(
       process.env[name] = "test@example.com";
     nodemailer.createTransport = (() => ({
       sendMail: async (options: any) => {
+        if (options.subject === "Your FEDMOGA membership badge") {
+          const pdf = options.attachments.find(
+            (file: { filename: string }) =>
+              file.filename === "FEDMOGA-membership-badge.pdf",
+          );
+          assert.match(pdf.content.toString("ascii", 0, 8), /^%PDF-/);
+        }
         sent++;
         assert.ok(options.html.includes("FEDMOGA"));
         return { accepted: [options.to], rejected: [] };
@@ -442,6 +492,10 @@ test(
       close: () => {},
     })) as unknown as typeof nodemailer.createTransport;
     try {
+      assert.equal(
+        (await processMailJobs(1, { key: "member-badge:bulk:" + m.id })).sent,
+        1,
+      );
       await processMailJobs(10);
       assert.ok(sent > 0);
     } finally {

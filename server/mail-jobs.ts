@@ -21,7 +21,7 @@ export async function enqueueMail(
   paymentId: string | null = null,
 ) {
   const now = new Date().toISOString();
-  await db
+  const result = await db
     .prepare(
       "INSERT IGNORE INTO email_jobs(id,dedupe_key,member_id,payment_id,payload_cipher,available_at,created_at) VALUES(?,?,?,?,?,?,?)",
     )
@@ -35,6 +35,7 @@ export async function enqueueMail(
       now,
     )
     .run();
+  return result.meta.changes > 0;
 }
 async function reminderStillEligible(key: string) {
   const db = database();
@@ -92,6 +93,8 @@ export async function processMailJobs(
         }>();
       if (!row) return null;
       const reminder = row.dedupe_key.startsWith(reminderPrefix);
+      const safeRetry =
+        reminder || row.dedupe_key.startsWith(badgeMailPrefix + "bulk:");
       const immediate =
         options.now || row.dedupe_key.startsWith("admin-checkout-reminder:");
       if (
@@ -106,7 +109,7 @@ export async function processMailJobs(
           .run();
         return { skip: true } as const;
       }
-      if ((reminder || immediate) && row.status === "PROCESSING") {
+      if ((safeRetry || immediate) && row.status === "PROCESSING") {
         await db
           .prepare(
             "UPDATE email_jobs SET status='UNCERTAIN',locked_until=NULL,last_error=? WHERE id=?",
@@ -124,7 +127,7 @@ export async function processMailJobs(
         )
         .bind(new Date(Date.now() + 5 * 60000).toISOString(), row.id)
         .run();
-      return { skip: false, reminder, immediate, ...row } as const;
+      return { skip: false, reminder, immediate, safeRetry, ...row } as const;
     });
     if (!job) break;
     if (job.skip) continue;
@@ -225,7 +228,7 @@ export async function processMailJobs(
       const retry =
         !job.immediate &&
         job.attempts < 9 &&
-        (!job.reminder || classification === "retry");
+        (!job.safeRetry || classification === "retry");
       const next = retry
         ? new Date(
             Date.now() + Math.min(60, 2 ** job.attempts) * 60000,
@@ -233,7 +236,7 @@ export async function processMailJobs(
         : null;
       const status = retry
         ? "PENDING"
-        : (job.reminder || job.immediate) && classification === "uncertain"
+        : (job.safeRetry || job.immediate) && classification === "uncertain"
           ? "UNCERTAIN"
           : "FAILED";
       const reason = job.reminder
