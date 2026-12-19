@@ -279,6 +279,10 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
         token: continuationToken,
       });
       setRegistrationNumber(result.number);
+      if (result.badgeSent === false)
+        setNotice(
+          "Your registration is complete. If the badge email does not arrive, sign in to download your badge or contact FEDMOGA.",
+        );
       setView("complete");
     } catch (e) {
       setNotice(String(e));

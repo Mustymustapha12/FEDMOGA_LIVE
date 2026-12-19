@@ -1,3 +1,4 @@
+import { sendEmail } from "./email";
 import { readFile } from "node:fs/promises";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import QRCode from "qrcode";
@@ -43,23 +44,35 @@ export async function badgeStatus(member: BadgeMember) {
     config.startsOn,
   );
 }
-export async function queueMemberBadge(
-  id: string,
-  db = database(),
-  resend = false,
-) {
+function badgeEmail(member: BadgeMember) {
+  return brandedMail(
+    member.email,
+    "Your FEDMOGA membership badge",
+    "Your FEDMOGA membership badge",
+    [
+      "Your printable PDF badge is attached. You can also download it after signing in.",
+    ],
+  );
+}
+export async function sendMemberBadge(id: string) {
+  const member = await badgeMember(id);
+  if (!member?.enabled) return false;
+  const mail = badgeEmail(member);
+  await sendEmail(
+    mail.to,
+    mail.subject,
+    mail.text,
+    mail.html,
+    await badgePdf(member),
+  );
+  return true;
+}
+export async function queueMemberBadge(id: string, db = database()) {
   const member = await badgeMember(id, db);
   if (!member?.enabled) return false;
   await enqueueMail(
-    badgeMailPrefix + id + (resend ? ":" + crypto.randomUUID() : ""),
-    brandedMail(
-      member.email,
-      "Your FEDMOGA membership badge",
-      "Your FEDMOGA membership badge",
-      [
-        "Your printable PDF badge is attached. You can also download it after signing in.",
-      ],
-    ),
+    badgeMailPrefix + id + ":" + crypto.randomUUID(),
+    badgeEmail(member),
     db,
     id,
   );

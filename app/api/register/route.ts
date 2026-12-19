@@ -1,7 +1,4 @@
-import {
-  badgeMailPrefix,
-  queueMemberBadge,
-} from "../../../server/member-badge";
+import { sendMemberBadge } from "../../../server/member-badge";
 import { activeRecord } from "../../../server/active-records";
 import { processMailJobs } from "../../../server/mail-jobs";
 import { emailConfiguration } from "../../../server/email";
@@ -104,19 +101,24 @@ export async function POST(req: Request) {
         )
         .bind(paymentId)
         .run();
-      if (member.memberId) await queueMemberBadge(member.memberId, db);
       return { id, number, memberId: member.memberId };
     });
+    let badgeSent = false;
+    if (result.memberId) {
+      try {
+        badgeSent = await sendMemberBadge(result.memberId);
+      } catch {
+        console.error("Registration badge email submission failed");
+      }
+    }
     if ((await emailConfiguration()).configured) {
       try {
-        if (result.memberId)
-          await processMailJobs(1, { key: badgeMailPrefix + result.memberId });
         await processMailJobs(1);
       } catch {
         console.error("Account email queued for retry");
       }
     }
-    return Response.json({ id: result.id, number: result.number });
+    return Response.json({ id: result.id, number: result.number, badgeSent });
   } catch (e) {
     return errorResponse(e);
   }

@@ -32,7 +32,7 @@ export async function POST(req: Request) {
     const member = await requireMember();
     await readJson(req);
     await rateLimit("badge-email:" + member.id, 3, 86400000);
-    if (!(await queueMemberBadge(member.id, undefined, true)))
+    if (!(await queueMemberBadge(member.id)))
       throw new HttpError("Membership badge unavailable.", 404);
     return Response.json({
       message: "Your badge email has been queued for delivery.",

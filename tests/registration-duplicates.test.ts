@@ -354,6 +354,16 @@ test(
         answers: answers(prior),
       });
       assert.equal(continued.status, 200, await continued.clone().text());
+      const completed = await continued.json();
+      assert.equal(typeof completed.badgeSent, "boolean");
+      const queuedBadge = await db
+        .prepare(
+          "SELECT j.id FROM email_jobs j JOIN members m ON m.id=j.member_id WHERE m.registration_id=? AND j.dedupe_key LIKE 'member-badge:%'",
+        )
+        .bind(completed.id)
+        .first();
+      assert.equal(queuedBadge, null);
+
       assert.equal(
         (
           await call("/api/register", {

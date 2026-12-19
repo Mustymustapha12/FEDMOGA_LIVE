@@ -10,7 +10,7 @@ export async function POST(req: Request) {
     if (typeof id !== "string") throw new HttpError("Select a member.");
     await rateLimit("badge-admin-email:" + id, 3, 86400000);
     await transaction(async (db) => {
-      if (!(await queueMemberBadge(id, db, true)))
+      if (!(await queueMemberBadge(id, db)))
         throw new HttpError("Membership badge unavailable.", 404);
       await audit(admin.email, "member.badge.email", id, db);
     });
