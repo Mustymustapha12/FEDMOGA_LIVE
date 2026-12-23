@@ -149,8 +149,8 @@ export async function badgePdf(member: BadgeMember) {
   });
   page.drawRectangle({ x: 0, y: 0, width: 360, height: 125, color: green });
   page.drawEllipse({ x: 180, y: 119, xScale: 270, yScale: 28, color: green });
-  const logo = await doc.embedJpg(
-    await readFile(process.cwd() + "/public/logo.jpg"),
+  const logo = await doc.embedPng(
+    await readFile(process.cwd() + "/public/badge-crest.png"),
   );
   const logoSize = logo.scaleToFit(166, 166);
   page.drawImage(logo, {
