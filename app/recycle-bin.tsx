@@ -17,7 +17,7 @@ const labels: Record<RecycleKind, string> = {
   admin: "Administrator account",
 };
 async function write(
-  action: "archive" | "restore" | "release" | "purge",
+  action: "archive" | "restore" | "release" | "purge" | "erase-member",
   id: string,
   kind?: RecycleKind,
   reference?: string,
@@ -25,7 +25,14 @@ async function write(
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, id, kind, reference, confirmed: true }),
+    body: JSON.stringify({
+      action,
+      id,
+      kind,
+      reference,
+      confirmation: reference,
+      confirmed: true,
+    }),
   });
   const data = await response.json();
   if (!response.ok)
@@ -207,7 +214,9 @@ export default function RecycleBin({
       setError(String(failure));
     }
   }
-  async function update(action: "restore" | "release" | "purge") {
+  async function update(
+    action: "restore" | "release" | "purge" | "erase-member",
+  ) {
     if (!selected || busy) return;
     setBusy(true);
     setError("");
@@ -225,6 +234,15 @@ export default function RecycleBin({
       setBusy(false);
     }
   }
+  const archivedRegistrationNumber = selected?.records.find(
+    (row) => row.kind === "registration",
+  )?.details.label;
+  const canErase =
+    superAdmin &&
+    selected &&
+    (selected.kind === "member" || selected.kind === "registration") &&
+    archivedRegistrationNumber &&
+    selected.records.some((row) => row.kind === "member");
   return (
     <section>
       <h2>Recycle Bin</h2>
@@ -455,6 +473,39 @@ export default function RecycleBin({
                 </div>
               </fieldset>
             )}
+          {canErase && (
+            <fieldset disabled={busy}>
+              <legend>Permanently remove personal data</legend>
+              <p>
+                This erases the member’s personal details and sign-in access.
+                Payment amounts, references and audit history are retained. This
+                cannot be undone.
+              </p>
+              <label>
+                Type registration number {archivedRegistrationNumber}
+                <input
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+              <button
+                type="button"
+                className="secondary"
+                disabled={reference.trim() !== archivedRegistrationNumber}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Permanently erase this member’s personal data?",
+                    )
+                  )
+                    void update("erase-member");
+                }}
+              >
+                Permanently erase personal data
+              </button>
+            </fieldset>
+          )}
           {error && (
             <div className="alert alert-danger" role="alert">
               <strong>Action needed</strong>

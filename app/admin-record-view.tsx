@@ -371,6 +371,20 @@ export function RegistrationView({
                 onMember={onRelatedMember}
               />
               <RegistrationInformation detail={detail} form={form} />
+              {record.registrationId && (
+                <a
+                  className="secondary"
+                  href={
+                    "/api/admin/registrations/badge?registrationId=" +
+                    encodeURIComponent(record.registrationId)
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  View membership badge (PDF)
+                </a>
+              )}
+
               <div className="button-row">
                 {unfinished && record.status === "SUCCESS" && (
                   <>

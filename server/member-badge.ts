@@ -53,7 +53,7 @@ export async function badgeMember(id: string, db = database()) {
   return db
     .prepare(
       `SELECT m.id,m.name,m.email,m.enabled,m.paid_until,m.created_at,m.mode,r.number
-    ${badgeSource} WHERE m.id=? AND ${badgeEligibility}`,
+    ${badgeSource} WHERE m.id=? AND ${badgeEligibility} AND NOT EXISTS(SELECT 1 FROM member_erasures e WHERE e.member_id=m.id)`,
     )
     .bind(id)
     .first<{

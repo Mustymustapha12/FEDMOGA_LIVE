@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import EditMemberProfile from "./edit-member-profile";
 import PublicHeader from "./public-header";
 import { renewalPeriod, Plan } from "../server/calendar";
 const money = (value: number) => "₦" + Number(value).toLocaleString("en-NG");
@@ -396,6 +397,7 @@ export default function MemberPortal() {
                     <dt>Registration number</dt>
                     <dd>{data.registration?.number}</dd>
                   </dl>
+                  <EditMemberProfile onSaved={() => void refresh()} />
                   <button
                     className="secondary"
                     onClick={async () => {

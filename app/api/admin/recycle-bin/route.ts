@@ -1,3 +1,4 @@
+import { eraseArchivedMember } from "../../../../server/member-erasure";
 import { csvText } from "../../../report-data";
 import { errorResponse, requireAdmin } from "../../../lib";
 import {
@@ -64,6 +65,8 @@ export async function POST(req: Request) {
       return Response.json(await archiveEntry(admin, input));
     if (input.action === "restore")
       return Response.json(await restoreEntry(admin, input));
+    if (input.action === "erase-member")
+      return Response.json(await eraseArchivedMember(admin, input));
     if (input.action === "release" || input.action === "purge")
       return Response.json(
         await resolveUnpaidAttempt(admin, input, input.action),

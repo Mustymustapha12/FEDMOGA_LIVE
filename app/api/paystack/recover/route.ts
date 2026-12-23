@@ -1,3 +1,6 @@
+import { registrationTransaction } from "../../../../server/registration-duplicates";
+import { audit } from "../../../../server/database";
+import { activeRecord } from "../../../../server/active-records";
 import { UnpaidPaymentError } from "../../../../server/payment-validation";
 import { sendEmail } from "../../../../server/email";
 import { activeTable } from "../../../../server/active-records";
@@ -62,10 +65,10 @@ export async function POST(req: Request) {
     await rateLimit("recover:" + normalized, 10, 3600_000);
     const p = await database()
       .prepare(
-        `SELECT email,completed FROM ${activeTable("payment")} payments WHERE reference=?`,
+        `SELECT id,email,completed FROM ${activeTable("payment")} payments WHERE reference=?`,
       )
       .bind(reference)
-      .first<{ email: string; completed: number }>();
+      .first<{ id: string; email: string; completed: number }>();
     if (!p || normalizeRegistrationEmail(p.email) !== normalized)
       throw new HttpError(
         "No unfinished payment matches that email and reference. Check your details or contact FEDMOGA.",
@@ -80,11 +83,50 @@ export async function POST(req: Request) {
     try {
       token = await registrationToken(reference);
     } catch (error) {
-      if (error instanceof UnpaidPaymentError)
+      if (error instanceof UnpaidPaymentError) {
+        const released = await registrationTransaction(async (db) => {
+          const changed = await db
+            .prepare(
+              `UPDATE payments p SET status='FAILED'
+            WHERE p.id=? AND p.reference=? AND LOWER(TRIM(p.email))=? AND p.completed=0
+              AND p.paid_at IS NULL AND p.token_hash IS NULL AND p.token_cipher IS NULL
+              AND p.status='PENDING' AND ${activeRecord("payment", "p.id")}
+              AND NOT EXISTS(SELECT 1 FROM manual_payments m WHERE m.payment_id=p.id)
+              AND NOT EXISTS(SELECT 1 FROM registrations r WHERE r.payment_id=p.id)`,
+            )
+            .bind(p.id, reference, normalized)
+            .run();
+          if (changed.meta.changes)
+            await audit(
+              "system",
+              "checkout.unpaid.self_released",
+              reference,
+              db,
+            );
+          return (
+            changed.meta.changes > 0 ||
+            !!(await db
+              .prepare(
+                `SELECT id FROM payments WHERE id=? AND status='FAILED' AND completed=0 AND paid_at IS NULL AND ${activeRecord("payment", "payments.id")}`,
+              )
+              .bind(p.id)
+              .first())
+          );
+        });
+        if (released)
+          return Response.json(
+            {
+              checkoutReleased: true,
+              message:
+                "Paystack confirmed this attempt was unpaid. You can start a fresh checkout with the same email and phone.",
+            },
+            { headers: { "Cache-Control": "no-store" } },
+          );
         throw new HttpError(
-          "Paystack confirmed this attempt was unpaid. Ask FEDMOGA to release it so you can start a fresh checkout with the same details. If your bank shows a debit, have FEDMOGA reconcile it first.",
+          "The payment changed while it was checked. Verify the original reference again before paying.",
           409,
         );
+      }
       throw error;
     }
     if (!token)

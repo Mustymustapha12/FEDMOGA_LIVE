@@ -177,6 +177,67 @@ test(
       (await call("/api/member/badge", {}, memberCookie)).status,
       200,
     );
+    const profile = "/api/member/profile";
+    assert.equal((await call(profile)).status, 401);
+    assert.equal(
+      (
+        await call(
+          profile,
+          {
+            action: "update",
+            answers: { address: "Synthetic updated address" },
+          },
+          memberCookie,
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call(
+          profile,
+          { action: "update", answers: { email: "replace@example.invalid" } },
+          memberCookie,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await call(
+          profile,
+          {
+            action: "add-contact",
+            kind: "email",
+            value: "added-v2@example.invalid",
+          },
+          memberCookie,
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call(
+          profile,
+          { action: "add-contact", kind: "phone", value: "+234 801 234 5666" },
+          memberCookie,
+        )
+      ).status,
+      200,
+    );
+    const profileResult = await (
+      await call(profile, undefined, memberCookie)
+    ).json();
+    assert.equal(profileResult.answers.address, "Synthetic updated address");
+    assert.equal(profileResult.contacts.length, 2);
+    const adminBadge =
+      "/api/admin/registrations/badge?registrationId=" + m.registration_id;
+    assert.equal((await call(adminBadge, undefined, memberCookie)).status, 401);
+    assert.equal(
+      (await call(adminBadge, undefined, root)).headers.get("content-type"),
+      "application/pdf",
+    );
     const analysis = "/api/admin/email/analysis";
     assert.equal((await call(analysis, undefined, memberCookie)).status, 401);
     const analysisResult = await call(analysis, undefined, root);
@@ -843,6 +904,92 @@ test(
     ).json();
     assert.equal(details.records[0].details.email, "pending-v2@example.com");
     assert.ok(!("token_hash" in details.records[0].details));
+    assert.equal(
+      (await call(adminBadge, undefined, operatorCookie)).status,
+      200,
+    );
+    const archivedMember = await call(
+      archiveEndpoint,
+      { action: "archive", kind: "member", id: m.id, confirmed: true },
+      superCookie,
+    );
+    assert.equal(
+      archivedMember.status,
+      200,
+      await archivedMember.clone().text(),
+    );
+    const archivedAccount = await archivedMember.json();
+    const registration = await db
+      .prepare(
+        "SELECT number,payment_id AS paymentId FROM registrations WHERE id=?",
+      )
+      .bind(m.registration_id)
+      .first<{ number: string; paymentId: string }>();
+    assert.ok(registration);
+    const erase = {
+      action: "erase-member",
+      id: archivedAccount.id,
+      confirmation: registration.number,
+      confirmed: true,
+    };
+    assert.equal(
+      (await call(archiveEndpoint, erase, operatorCookie)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(
+          archiveEndpoint,
+          { ...erase, confirmation: "incorrect" },
+          superCookie,
+        )
+      ).status,
+      400,
+    );
+    const erased = await call(archiveEndpoint, erase, superCookie);
+    assert.equal(erased.status, 200, await erased.clone().text());
+    assert.equal(
+      (
+        await call(
+          archiveEndpoint + "?id=" + archivedAccount.id,
+          undefined,
+          superCookie,
+        )
+      ).status,
+      404,
+    );
+    assert.equal((await call(adminBadge, undefined, superCookie)).status, 404);
+    assert.equal(
+      (
+        await db
+          .prepare("SELECT answers FROM registrations WHERE id=?")
+          .bind(m.registration_id)
+          .first<{ answers: string }>()
+      )?.answers,
+      "{}",
+    );
+    assert.equal(
+      await db
+        .prepare("SELECT value FROM member_contacts WHERE member_id=?")
+        .bind(m.id)
+        .first(),
+      null,
+    );
+    const archivedAmounts = await db
+      .prepare(
+        "SELECT registration_kobo,dues_kobo FROM member_erasures WHERE member_id=?",
+      )
+      .bind(m.id)
+      .first<{ registration_kobo: number; dues_kobo: number }>();
+    assert.equal(Number(archivedAmounts?.registration_kobo), 500000);
+    assert.ok(Number(archivedAmounts?.dues_kobo) > 0);
+    const preservedPayment = await db
+      .prepare("SELECT email,status,amount_kobo FROM payments WHERE id=?")
+      .bind(registration.paymentId)
+      .first<{ email: string; status: string; amount_kobo: number }>();
+    assert.notEqual(preservedPayment?.email, email);
+    assert.equal(preservedPayment?.status, "SUCCESS");
+    assert.equal(Number(preservedPayment?.amount_kobo), 500000);
     for (const path of ["/", "/login"]) {
       const html = await (await call(path)).text();
       assert.doesNotMatch(html, /<aside\b/);

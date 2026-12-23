@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     if (typeof id !== "string") throw new HttpError("Invalid member");
     const m = await database()
       .prepare(
-        `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")}`,
+        `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")} AND NOT EXISTS(SELECT 1 FROM member_erasures e WHERE e.member_id=members.id)`,
       )
       .bind(id)
       .first<Member>();
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
         await lockAdminAccounts(db, admin);
         const member = await db
           .prepare(
-            `SELECT email, enabled, email_verified_at FROM members WHERE id=? AND ${activeRecord("member", "members.id")} FOR UPDATE`,
+            `SELECT email, enabled, email_verified_at FROM members WHERE id=? AND ${activeRecord("member", "members.id")} AND NOT EXISTS(SELECT 1 FROM member_erasures e WHERE e.member_id=members.id) FOR UPDATE`,
           )
           .bind(id)
           .first<Pick<Member, "email" | "enabled" | "email_verified_at">>();
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
         await lockAdminAccounts(db, admin);
         const member = await db
           .prepare(
-            `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")} FOR UPDATE`,
+            `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")} AND NOT EXISTS(SELECT 1 FROM member_erasures e WHERE e.member_id=members.id) FOR UPDATE`,
           )
           .bind(id)
           .first<Member>();
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
       await transaction(async (db) => {
         const member = await db
           .prepare(
-            `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")} FOR UPDATE`,
+            `SELECT * FROM members WHERE id=? AND ${activeRecord("member", "members.id")} AND NOT EXISTS(SELECT 1 FROM member_erasures e WHERE e.member_id=members.id) FOR UPDATE`,
           )
           .bind(id)
           .first<Member>();

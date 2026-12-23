@@ -21,7 +21,7 @@ export async function GET() {
       mode = await setting("paystack_mode", "test");
     const rows = await db
       .prepare(
-        `SELECT m.*,r.number,r.answers FROM ${activeTable("member")} m JOIN ${activeTable("registration")} r ON r.id=m.registration_id WHERE m.mode=? ORDER BY m.created_at DESC`,
+        `SELECT m.*,r.number,r.answers FROM ${activeTable("member")} m JOIN ${activeTable("registration")} r ON r.id=m.registration_id WHERE m.mode=? AND NOT EXISTS(SELECT 1 FROM member_erasures e WHERE e.member_id=m.id) ORDER BY m.created_at DESC`,
       )
       .bind(mode)
       .all<Member & { number: string; answers: string }>();

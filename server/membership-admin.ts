@@ -150,7 +150,7 @@ export async function memberScope(params: URLSearchParams) {
              WHEN ?>=? OR m.paid_until>=? OR ((m.paid_until IS NULL OR m.paid_until='') AND LEFT(m.created_at,10)>=?) THEN 'overdue'
              ELSE 'inactive' END AS status
     FROM ${activeTable("member")} m JOIN ${activeTable("registration")} r ON r.id=m.registration_id
-    WHERE m.mode=?
+    WHERE m.mode=? AND NOT EXISTS(SELECT 1 FROM member_erasures e WHERE e.member_id=m.id)
   ), member_balances AS (
     SELECT member_status.*,
            CASE WHEN enabled<>0 AND status<>'active' THEN

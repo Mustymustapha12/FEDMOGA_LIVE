@@ -170,7 +170,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
       );
     if (params.get("payment") === "checkout-unpaid")
       setNotice(
-        "Paystack confirmed this attempt was unpaid. Contact FEDMOGA to release it before starting a fresh checkout with the same details.",
+        "Paystack confirmed this attempt was unpaid. Enter your payment email and reference below and select Check payment and continue to release it.",
       );
     if (params.get("payment") === "verification-pending")
       setNotice(
@@ -213,6 +213,11 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                 email: stored.email,
                 reference,
               });
+              if (result.checkoutReleased) {
+                setRecoveryOpen(false);
+                setNotice(result.message);
+                return;
+              }
               if (result.registrationComplete) {
                 setNotice(
                   "Payment verified. Your registration is already complete. Sign in to your member account.",
@@ -452,6 +457,11 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
         email: f.get("email"),
         reference: String(f.get("reference") || "").trim(),
       });
+      if (result.checkoutReleased) {
+        setRecoveryOpen(false);
+        setNotice(result.message);
+        return;
+      }
       if (result.registrationComplete) {
         setNotice(
           "Payment verified. Your registration is already complete. Sign in to your member account.",

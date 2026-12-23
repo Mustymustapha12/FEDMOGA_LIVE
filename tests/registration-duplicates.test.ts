@@ -832,8 +832,9 @@ test(
       assert.equal((await checkCheckout()).status, 409);
       providerStatus = "abandoned";
       const resumable = await checkCheckout();
-      assert.equal(resumable.status, 409);
-      assert.match((await resumable.json()).error, /release it/);
+      assert.equal(resumable.status, 200);
+      assert.equal((await resumable.json()).checkoutReleased, true);
+      await assertRegistrationAvailable(db, "test", retryIdentity);
       const unpurged = await archiveEntry(rootActor, {
         kind: "payment",
         id: unpaid.id,
