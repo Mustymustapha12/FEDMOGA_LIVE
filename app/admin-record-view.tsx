@@ -409,7 +409,7 @@ export function RegistrationView({
                       onClick={() =>
                         run(
                           () => paymentAction("remind", record.id),
-                          "Payment reminder submitted to the mail server",
+                          "The mail server accepted the reminder. Inbox delivery is not confirmed.",
                         )
                       }
                     >

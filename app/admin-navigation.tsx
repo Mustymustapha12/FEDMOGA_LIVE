@@ -25,6 +25,7 @@ export const adminGroups = [
     items: {
       settings: "Registration & Payment Settings",
       membershipSettings: "Membership Settings",
+      emailAnalysis: "Email analysis",
       users: "Admin Users",
       recycleBin: "Recycle Bin",
       account: "My Account",
@@ -33,10 +34,12 @@ export const adminGroups = [
 ];
 export default function AdminNavigation({
   tab,
+  superAdmin,
   onSelect,
   onSignOut,
 }: {
   tab: string;
+  superAdmin: boolean;
   onSelect: (key: string) => void;
   onSignOut: () => void;
 }) {
@@ -72,19 +75,21 @@ export default function AdminNavigation({
           >
             <summary>{g.title}</summary>
             <div className="submenu">
-              {Object.entries(g.items).map(([key, label]) => (
-                <button
-                  key={key}
-                  className={activeTab === key ? "active" : ""}
-                  aria-current={activeTab === key ? "page" : undefined}
-                  onClick={() => {
-                    onSelect(key);
-                    setMobile(false);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
+              {Object.entries(g.items)
+                .filter(([key]) => key !== "emailAnalysis" || superAdmin)
+                .map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={activeTab === key ? "active" : ""}
+                    aria-current={activeTab === key ? "page" : undefined}
+                    onClick={() => {
+                      onSelect(key);
+                      setMobile(false);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
             </div>
           </details>
         ))}

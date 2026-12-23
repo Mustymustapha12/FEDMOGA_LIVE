@@ -172,6 +172,27 @@ function ReviewPair({
           </li>
         ))}
       </ul>
+      {pair.groupSize > 2 && (
+        <p>
+          {pair.groupSize} linked candidates. Review the displayed pair to
+          continue resolving this group.
+        </p>
+      )}
+      {pair.groupSize > 2 && (
+        <ul aria-label="All candidates in this group">
+          {pair.candidates.map((candidate) => (
+            <li key={candidate.paymentId}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onView({ paymentId: candidate.paymentId })}
+              >
+                {candidate.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="duplicate-records">
         <ReviewRecord
           record={pair.first}

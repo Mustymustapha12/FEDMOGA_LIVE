@@ -67,12 +67,13 @@ export async function POST(req: Request) {
     if (!result.sent)
       throw new HttpError(
         result.failed
-          ? "Email could not be confirmed. Check the email queue and SMTP status."
+          ? "The reminder was attempted immediately, but email submission could not be confirmed. Check Email analysis before retrying."
           : "No email was submitted by this request. Check the email queue.",
         result.failed ? 503 : 409,
       );
     return Response.json({
-      message: "Payment reminder submitted to the mail server",
+      message:
+        "The mail server accepted the reminder. Inbox delivery is not confirmed.",
     });
   } catch (e) {
     return errorResponse(e);

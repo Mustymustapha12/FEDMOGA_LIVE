@@ -177,6 +177,13 @@ test(
       (await call("/api/member/badge", {}, memberCookie)).status,
       200,
     );
+    const analysis = "/api/admin/email/analysis";
+    assert.equal((await call(analysis, undefined, memberCookie)).status, 401);
+    const analysisResult = await call(analysis, undefined, root);
+    assert.equal(analysisResult.status, 200);
+    const analysisBody = await analysisResult.json();
+    assert.ok(analysisBody.rows.length);
+    assert.ok(!JSON.stringify(analysisBody).includes("payload_cipher"));
     const bulkBadges = "/api/admin/members/badge/bulk";
     assert.equal(
       (await call(bulkBadges, { action: "preview" }, memberCookie)).status,
@@ -460,6 +467,13 @@ test(
       await call("/api/admin/members/state", undefined, root)
     ).json();
     assert.ok(adminState.report.collections >= 4800);
+    assert.ok(adminState.duesReceipts.bankKobo >= 280000);
+    assert.ok(adminState.duesReceipts.onlineKobo >= 200000);
+    assert.equal(
+      (adminState.duesReceipts.bankKobo + adminState.duesReceipts.onlineKobo) /
+        100,
+      adminState.report.collections,
+    );
     assert.ok(adminState.report.outstanding > 0);
     await db
       .prepare("UPDATE members SET paid_until='2026-10-31' WHERE id=?")

@@ -57,9 +57,13 @@ export async function GET() {
       )
       .bind(mode)
       .all();
-    const collections = payments.results
-      .filter((p) => p.status === "SUCCESS")
-      .reduce((sum, p) => sum + Number(p.amount_kobo) / 100, 0);
+    const duesReceipts = { onlineKobo: 0, bankKobo: 0 };
+    for (const payment of payments.results) {
+      if (payment.status !== "SUCCESS") continue;
+      duesReceipts[payment.source === "Manual" ? "bankKobo" : "onlineKobo"] +=
+        Number(payment.amount_kobo);
+    }
+    const collections = (duesReceipts.onlineKobo + duesReceipts.bankKobo) / 100;
     const overdue = members.filter((m) => m.enabled && m.status !== "active");
     const mail = await db
       .prepare(
@@ -78,9 +82,17 @@ export async function GET() {
       )
       .bind(mode)
       .first<{ total: number }>();
+    const registrationReceipts = await db
+      .prepare(
+        `SELECT COALESCE(SUM(CASE WHEN a.payment_id IS NULL THEN p.amount_kobo ELSE 0 END),0) AS onlineKobo, COALESCE(SUM(CASE WHEN a.payment_id IS NOT NULL THEN p.amount_kobo ELSE 0 END),0) AS bankKobo FROM ${activeTable("payment")} p LEFT JOIN manual_payments a ON a.payment_id=p.id WHERE p.mode=? AND p.status='SUCCESS'`,
+      )
+      .bind(mode)
+      .first<{ onlineKobo: number; bankKobo: number }>();
     return Response.json(
       {
         mode,
+        registrationReceipts,
+        duesReceipts,
         members,
         payments: payments.results,
         config,

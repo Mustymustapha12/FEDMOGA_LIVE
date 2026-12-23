@@ -3,7 +3,7 @@ import { activeRecord } from "../../../server/active-records";
 import { processMailJobs } from "../../../server/mail-jobs";
 import { emailConfiguration } from "../../../server/email";
 import { createMemberForRegistration } from "../../../server/members";
-import { errorResponse, setting, hashToken } from "../../lib";
+import { errorResponse, setting, hashToken, encryptToken } from "../../lib";
 import { readJson, HttpError } from "../../../server/security";
 import {
   assertRegistrationAvailable,
@@ -118,7 +118,25 @@ export async function POST(req: Request) {
         console.error("Account email queued for retry");
       }
     }
-    return Response.json({ id: result.id, number: result.number, badgeSent });
+    let badgeUrl: string | undefined;
+    if (result.memberId) {
+      try {
+        const preview = await encryptToken(
+          JSON.stringify({
+            purpose: "registration-badge-preview",
+            id: result.memberId,
+            expires: Date.now() + 10 * 60_000,
+          }),
+        );
+        badgeUrl = "/api/member/badge?preview=" + encodeURIComponent(preview);
+      } catch {
+        /* Registration remains complete if a preview cannot be issued. */
+      }
+    }
+    return Response.json(
+      { id: result.id, number: result.number, badgeSent, badgeUrl },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (e) {
     return errorResponse(e);
   }

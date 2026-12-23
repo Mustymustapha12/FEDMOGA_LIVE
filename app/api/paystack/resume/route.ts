@@ -1,8 +1,11 @@
+import { UnpaidPaymentError } from "../../../../server/payment-validation";
 import { activeRecord } from "../../../../server/active-records";
 import { database, decryptToken, errorResponse } from "../../../lib";
 import { appOrigin } from "../../../../server/security";
 import { verifyPayment } from "../../../paystack";
-function paymentNotice(notice: "reminder-expired" | "checkout-unavailable") {
+function paymentNotice(
+  notice: "reminder-expired" | "checkout-unavailable" | "verification-pending",
+) {
   return new Response(null, {
     status: 303,
     headers: {
@@ -37,6 +40,7 @@ export async function GET(req: Request) {
       .first<{ reference: string; completed: number; status: string }>();
     if (!p) return paymentNotice("checkout-unavailable");
     if (p.completed) return Response.redirect(appOrigin() + "/member", 303);
+    let canResume = false;
     try {
       const continuation = await verifyPayment(p.reference);
       if (continuation)
@@ -44,7 +48,9 @@ export async function GET(req: Request) {
           appOrigin() + "/?continue=" + continuation,
           303,
         );
-    } catch {}
+    } catch (error) {
+      canResume = error instanceof UnpaidPaymentError;
+    }
     if (p.status === "FAILED") return paymentNotice("checkout-unavailable");
     const checkout = await database()
       .prepare(
@@ -52,7 +58,15 @@ export async function GET(req: Request) {
       )
       .bind(data.id)
       .first<{ authorization_url: string }>();
-    if (checkout) return Response.redirect(checkout.authorization_url, 303);
+    if (checkout && canResume) {
+      const target = new URL(checkout.authorization_url);
+      if (
+        target.protocol === "https:" &&
+        target.hostname === "checkout.paystack.com"
+      )
+        return Response.redirect(target, 303);
+    }
+    if (checkout) return paymentNotice("verification-pending");
     return paymentNotice("checkout-unavailable");
   } catch (e) {
     return errorResponse(e);

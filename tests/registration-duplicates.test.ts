@@ -1,4 +1,9 @@
-import { archiveEntry, resolveUnpaidAttempt } from "../server/recycle-bin";
+import { POST as recoverCheckout } from "../app/api/paystack/recover/route";
+import {
+  archiveEntry,
+  resolveUnpaidAttempt,
+  restoreEntry,
+} from "../server/recycle-bin";
 import type { Admin } from "../server/auth";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -355,6 +360,17 @@ test(
       });
       assert.equal(continued.status, 200, await continued.clone().text());
       const completed = await continued.json();
+      assert.ok(completed.badgeUrl);
+      const registrationBadge = await call(completed.badgeUrl);
+      assert.equal(registrationBadge.status, 200);
+      assert.equal(
+        registrationBadge.headers.get("content-type"),
+        "application/pdf",
+      );
+      assert.equal(
+        (await call("/api/member/badge?preview=invalid")).status,
+        403,
+      );
       assert.equal(typeof completed.badgeSent, "boolean");
       const queuedBadge = await db
         .prepare(
@@ -572,21 +588,14 @@ test(
         );
         assert.equal(exact.first.member?.email, disabledEmail);
         assert.equal(exact.first.member?.enabled, false);
-        const phonePair = find(pairs, phoneOriginal.id, sharedPhone.id);
-        assert.ok(phonePair);
-        assert.ok(
-          phonePair?.reasons.some(
-            (reason) =>
-              reason.kind === "phone" && reason.value === "+2348025003333",
-          ),
-        );
-        assert.equal(phonePair.second.paymentStatus, "PENDING");
-        const potential = find(pairs, personalA.id, personalB.id);
-        assert.ok(
-          potential?.reasons.some(
-            (reason) => reason.kind === "birthDate" && reason.value === null,
-          ),
-        );
+        const findGroup = (a: string, b: string) =>
+          pairs.find(
+            (pair) =>
+              pair.candidates.some((row) => row.paymentId === a) &&
+              pair.candidates.some((row) => row.paymentId === b),
+          );
+        assert.ok(findGroup(phoneOriginal.id, sharedPhone.id));
+        assert.ok(findGroup(personalA.id, personalB.id));
       }
       const merge = {
         ...review,
@@ -607,14 +616,7 @@ test(
       );
       assert.equal((await call(endpoint, merge, member)).status, 401);
       assert.equal((await call(endpoint, review, admin)).status, 200);
-      assert.equal(
-        find(await allPairs(root), older.id, newer.id)?.review?.outcome,
-        "different_people",
-      );
-      assert.equal(
-        find(await allPairs(root), older.id, newer.id)?.review?.actor,
-        adminEmail,
-      );
+      assert.equal(find(await allPairs(root), older.id, newer.id), undefined);
       assert.equal((await call(endpoint, merge, admin)).status, 409);
       assert.equal(
         (
@@ -632,10 +634,7 @@ test(
           .status,
         200,
       );
-      assert.equal(
-        find(await allPairs(admin), older.id, newer.id)?.review?.outcome,
-        "uncertain",
-      );
+      assert.equal(find(await allPairs(admin), older.id, newer.id), undefined);
       assert.equal(
         (await call(endpoint, { ...review, second: personalB.id }, admin))
           .status,
@@ -810,7 +809,32 @@ test(
         )
         .bind(unpaid.id, "https://checkout.paystack.com/synthetic")
         .run();
+      const checkCheckout = () =>
+        recoverCheckout(
+          new Request(origin + "/api/paystack/recover", {
+            method: "POST",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({
+              email: retryIdentity.email,
+              reference: unpaid.reference,
+            }),
+          }),
+        );
+      await restoreEntry(rootActor, { id: archived.id, confirmed: true });
+      assert.equal((await checkCheckout()).status, 409);
       providerStatus = "abandoned";
+      const resumable = await checkCheckout();
+      assert.equal(resumable.status, 200);
+      assert.equal(
+        (await resumable.json()).checkoutUrl,
+        "https://checkout.paystack.com/synthetic",
+      );
+      const unpurged = await archiveEntry(rootActor, {
+        kind: "payment",
+        id: unpaid.id,
+        confirmed: true,
+      });
+      resolution.id = unpurged.id;
       await assert.rejects(
         resolveUnpaidAttempt(rootActor, resolution, "purge"),
         { status: 409 },

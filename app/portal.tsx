@@ -5,6 +5,7 @@ import MembershipAdmin from "./membership-admin";
 import MemberManagement, { type MemberCohort } from "./member-management";
 import AdminDashboard from "./dashboard";
 import PublicHeader from "./public-header";
+import EmailAnalysis from "./email-analysis";
 import AdminNavigation from "./admin-navigation";
 import MemberAccounts, { DeactivateAccountButton } from "./account-management";
 import SmtpAdmin from "./smtp-admin";
@@ -90,7 +91,7 @@ async function api(path: string, body?: unknown, method = "POST") {
 export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
   const [view, setView] = useState(adminPage ? "admin" : "home"),
     [tab, setTab] = useState("dashboard"),
-    [fee, setFee] = useState(5000),
+    [fee, setFee] = useState<number | null>(null),
     [form, setForm] = useState<Section[]>(defaults),
     [payer, setPayer] = useState({ name: "", email: "", phone: "" }),
     [paymentId, setPaymentId] = useState(""),
@@ -115,6 +116,8 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
     Math.max(1, Math.ceil((state?.admins.length ?? 0) / adminPageSize)),
   );
   const adminOffset = (visibleAdminPage - 1) * adminPageSize;
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [completionBadge, setCompletionBadge] = useState("");
   const [noticeKind, setNoticeKind] = useState<
     "danger" | "success" | "warning" | "info"
   >("info");
@@ -154,9 +157,14 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
       .catch(() => setNotice("Configuration is temporarily unavailable"));
     const params = new URLSearchParams(location.search);
     const token = params.get("continue");
+    if (params.has("payment") || params.has("reference")) setRecoveryOpen(true);
     if (params.get("payment") === "unverified")
       setNotice(
         "Payment verification is pending. Enter your payment email and reference below to verify and continue.",
+      );
+    if (params.get("payment") === "verification-pending")
+      setNotice(
+        "Payment status is still being checked. Use your payment email and reference to check again before paying.",
       );
     if (params.get("payment") === "reminder-expired")
       setNotice(
@@ -195,6 +203,10 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                 email: stored.email,
                 reference,
               });
+              if (result.checkoutUrl) {
+                window.location.assign(result.checkoutUrl);
+                return;
+              }
               await openRegistration(result.token);
               return;
             } catch {
@@ -257,7 +269,14 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
       );
       window.location.assign(result.authorizationUrl);
     } catch (e) {
-      setNotice(String(e));
+      const message = String(e);
+      if (
+        /checkout may already exist|payment may already be recorded/i.test(
+          message,
+        )
+      )
+        setRecoveryOpen(true);
+      setNotice(message);
     } finally {
       setBusy(false);
     }
@@ -279,6 +298,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
         token: continuationToken,
       });
       setRegistrationNumber(result.number);
+      setCompletionBadge(result.badgeUrl || "");
       if (result.badgeSent === false)
         setNotice(
           "Your registration is complete. If the badge email does not arrive, sign in to download your badge or contact FEDMOGA.",
@@ -386,16 +406,44 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
       setNotice(String(e));
     }
   }
+  async function requestCheckoutLink(email: string) {
+    setBusy(true);
+    try {
+      setNotice(
+        (
+          await api("/api/paystack/recover", {
+            action: "email-checkout",
+            email,
+          })
+        ).message,
+      );
+    } catch (error) {
+      setNotice(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function recover(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setNotice("Verifying payment…");
     try {
+      if (
+        (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+        "email-checkout"
+      ) {
+        await requestCheckoutLink(String(f.get("email") || ""));
+        return;
+      }
       const result = await api("/api/paystack/recover", {
         email: f.get("email"),
-        reference: f.get("reference"),
+        reference: String(f.get("reference") || "").trim(),
       });
+      if (result.checkoutUrl) {
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
       await openRegistration(result.token);
     } catch (e) {
       setNotice(String(e));
@@ -470,6 +518,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
       <div className={adminPage && state ? "app-shell" : "public-shell"}>
         {adminPage && state && (
           <AdminNavigation
+            superAdmin={state?.admin.role === "SUPER_ADMIN"}
             tab={tab}
             onSelect={(key) => {
               setTab(key);
@@ -555,7 +604,9 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                   <small>
                     Registration fee {mode === "test" ? "(test mode)" : ""}
                   </small>
-                  <strong>{money(fee)}</strong>
+                  <strong>
+                    {fee === null ? "Loading registration fee…" : money(fee)}
+                  </strong>
                 </div>
                 <form onSubmit={begin}>
                   <label htmlFor="payer-name">Full name</label>
@@ -591,7 +642,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                   />
                   <button
                     className="primary wide"
-                    disabled={busy || !checkoutReady}
+                    disabled={busy || !checkoutReady || fee === null}
                   >
                     {mode === "test"
                       ? "Pay with Paystack test"
@@ -599,20 +650,28 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                   </button>
                 </form>
                 <p className="notice">
-                  {!checkoutReady
-                    ? "Checkout is not configured yet. Contact FEDMOGA."
-                    : mode === "test"
-                      ? "Paystack test checkout does not collect real money."
-                      : "Payment is processed securely by Paystack."}
+                  {fee === null
+                    ? "Checking payment availability…"
+                    : !checkoutReady
+                      ? "Checkout is not configured yet. Contact FEDMOGA."
+                      : mode === "test"
+                        ? "Paystack test checkout does not collect real money."
+                        : "Payment is processed securely by Paystack."}
                 </p>
-                <details>
+                <details
+                  open={recoveryOpen}
+                  onToggle={(event) =>
+                    setRecoveryOpen(event.currentTarget.open)
+                  }
+                >
                   <summary>
-                    Already paid? Verify and continue registration
+                    Already started? Resume payment or finish registration
                   </summary>
                   <form onSubmit={recover}>
                     <label htmlFor="recover-email">Payment email</label>
                     <input
                       id="recover-email"
+                      defaultValue={payer.email}
                       name="email"
                       type="email"
                       required
@@ -627,7 +686,15 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                       placeholder="FEDMOGA-…"
                     />
                     <button className="secondary" disabled={busy}>
-                      {busy ? "Verifying…" : "Verify payment and register"}
+                      {busy ? "Checking…" : "Check payment and continue"}
+                    </button>
+                    <button
+                      value="email-checkout"
+                      formNoValidate
+                      className="secondary"
+                      disabled={busy}
+                    >
+                      Email my checkout link
                     </button>
                   </form>
                 </details>
@@ -709,6 +776,24 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                 Your registration number is{" "}
                 <strong>{registrationNumber}</strong>.
               </p>
+              {completionBadge && (
+                <section>
+                  <h2>Your membership badge</h2>
+                  <iframe
+                    title="Your printable FEDMOGA badge"
+                    src={completionBadge}
+                    referrerPolicy="no-referrer"
+                    style={{ width: "100%", height: 480, border: 0 }}
+                  />
+                  <a
+                    href={completionBadge}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open or print badge
+                  </a>
+                </section>
+              )}
               <p className="notice">
                 Please save your registration number. Your membership entry has
                 been recorded.
@@ -860,6 +945,8 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                         )}
                       />
                     )}
+                    {tab === "emailAnalysis" &&
+                      state.admin.role === "SUPER_ADMIN" && <EmailAnalysis />}
                     {tab === "membershipSettings" && (
                       <MembershipAdmin
                         key="membership-settings"

@@ -1,4 +1,12 @@
 import { HttpError } from "./security";
+export class UnpaidPaymentError extends HttpError {
+  constructor() {
+    super(
+      "This Paystack attempt did not complete. If you were debited, contact FEDMOGA before paying again.",
+      403,
+    );
+  }
+}
 // MySQL BIGINT values may be returned as strings by a hosting driver.
 function kobo(value: unknown): bigint | null {
   if (typeof value === "number")
@@ -36,6 +44,14 @@ export function validateVerifiedPayment(
         "Paystack is still processing this payment. Please wait and verify again. Do not pay again.",
         409,
       );
+    if (
+      ["failed", "abandoned"].includes(data.status) &&
+      data.reference === expected.reference &&
+      data.domain === expected.mode &&
+      !data.paid_at &&
+      !data.paidAt
+    )
+      throw new UnpaidPaymentError();
     throw new HttpError(
       "Paystack has not confirmed a successful payment. Contact FEDMOGA with your reference if you were debited.",
       403,

@@ -201,9 +201,9 @@ function profileFields(row: Row): Profile {
           (typeof value === "string" || typeof value === "boolean"),
       ),
     ),
-    fullName: row.name,
-    email: row.email,
-    phone: row.phone,
+    fullName: row.name.trim() || row.memberName?.trim() || "",
+    email: emailKey(row.email) || emailKey(row.memberEmail),
+    phone: phoneKey(row.phone) || phoneKey(row.memberPhone) || "",
   };
 }
 
@@ -308,6 +308,7 @@ const actionPrefix = "registration.duplicate.";
 export async function duplicateReview(mode: string, page: number) {
   const db = database();
   const records = await rows(db, mode, undefined, true);
+  const byId = new Map(records.map((row) => [row.paymentId, row]));
   const earliest = new Map<string, Row>();
   const pairs = new Map<
     string,
@@ -334,47 +335,92 @@ export async function duplicateReview(mode: string, page: number) {
     }
   }
   const size = 25;
-  const selected = [...pairs.values()].slice((page - 1) * size, page * size);
-  const { results: reviews } = selected.length
-    ? await db
-        .prepare(
-          `
-        SELECT action, target, actor, created_at AS date FROM audit_logs
-        WHERE action IN (?,?,?) AND target IN (${selected.map(() => "?").join(",")})
-        ORDER BY created_at DESC, id DESC`,
-        )
-        .bind(...outcomeActions, ...selected.map((pair) => pair.id))
-        .all<{ action: string; target: string; actor: string; date: string }>()
-    : { results: [] };
+  const candidates = [...pairs.values()];
+  const reviews: {
+    action: string;
+    target: string;
+    actor: string;
+    date: string;
+  }[] = [];
+  for (let offset = 0; offset < candidates.length; offset += 250) {
+    const ids = candidates.slice(offset, offset + 250).map((pair) => pair.id);
+    const { results } = await db
+      .prepare(
+        `SELECT action,target,actor,created_at AS date FROM audit_logs
+      WHERE action IN (?,?,?) AND target IN (${ids.map(() => "?").join(",")})
+      ORDER BY created_at DESC,id DESC`,
+      )
+      .bind(...outcomeActions, ...ids)
+      .all<{ action: string; target: string; actor: string; date: string }>();
+    reviews.push(...results);
+  }
   const latest = new Map<
     string,
     { outcome: Outcome; actor: string; date: string }
   >();
-  for (const review of reviews) {
+  for (const review of reviews)
     if (!latest.has(review.target))
       latest.set(review.target, {
         outcome: review.action.slice(actionPrefix.length) as Outcome,
         actor: review.actor,
         date: review.date,
       });
+  const groups = await linkedGroups(
+    db,
+    records.map((row) => row.paymentId),
+  );
+  const parents = new Map<string, string>();
+  function cluster(id: string) {
+    let root = id;
+    while (parents.has(root)) root = parents.get(root)!;
+    while (id !== root) {
+      const next = parents.get(id)!;
+      parents.set(id, root);
+      id = next;
+    }
+    return root;
   }
-  const groups = await linkedGroups(db, [
-    ...new Set(
-      selected.flatMap(({ first, second }) => [
-        first.paymentId,
-        second.paymentId,
-      ]),
-    ),
-  ]);
+  const canonical = (id: string) => groups.get(id)?.primary ?? id;
+  const unresolved = candidates.filter(
+    ({ id, first, second }) =>
+      !latest.has(id) &&
+      canonical(first.paymentId) !== canonical(second.paymentId),
+  );
+  for (const { first, second } of unresolved) {
+    const a = cluster(canonical(first.paymentId)),
+      b = cluster(canonical(second.paymentId));
+    if (a !== b) parents.set(b, a);
+  }
+  const pending = new Map<
+    string,
+    { pair: (typeof candidates)[number]; members: Set<string> }
+  >();
+  for (const pair of unresolved) {
+    const a = canonical(pair.first.paymentId),
+      b = canonical(pair.second.paymentId);
+    const key = cluster(a);
+    const group = pending.get(key) ?? { pair, members: new Set<string>() };
+    group.members.add(a).add(b);
+    pending.set(key, group);
+  }
+  const selected = [...pending.values()].slice((page - 1) * size, page * size);
   return {
     page,
-    total: pairs.size,
+    total: pending.size,
     size,
-    pairs: selected.map(({ id, first, second, reasons }) => {
+    pairs: selected.map(({ pair: { id, first, second, reasons }, members }) => {
       const firstGroup = groups.get(first.paymentId) ?? null;
       const secondGroup = groups.get(second.paymentId) ?? null;
       return {
         id,
+        groupSize: members.size,
+        candidates: [...members].map((member) => {
+          const row = byId.get(member)!;
+          return {
+            paymentId: row.paymentId,
+            name: groups.get(member)?.profile.fullName || row.name,
+          };
+        }),
         first: record(first),
         second: record(second),
         reasons: Array.from(
@@ -484,18 +530,23 @@ export async function recordDuplicateReview(
     )
       throw new HttpError("A selected profile detail is invalid");
     const profile = Object.fromEntries(fields) as Profile;
-    if (
-      typeof profile.fullName !== "string" ||
-      !profile.fullName.trim() ||
-      profile.fullName.length > 160 ||
-      !validEmail(profile.email) ||
-      typeof profile.phone !== "string" ||
-      profile.phone.length > 30 ||
-      !phoneKey(profile.phone)
-    )
+    const name =
+      typeof profile.fullName === "string" ? profile.fullName.trim() : "";
+    const email = emailKey(profile.email);
+    const phone = typeof profile.phone === "string" ? profile.phone.trim() : "";
+    if (!name || name.length > 160)
+      throw new HttpError("Enter the name to show on the combined profile.");
+    if (!validEmail(email))
+      throw new HttpError("Enter a valid email for the combined profile.");
+    if (phone && !phoneKey(phone))
       throw new HttpError(
-        "Enter a valid name, email and phone for the combined profile",
+        "Enter a valid phone number, or leave it blank if unavailable.",
       );
+    Object.assign(profile, {
+      fullName: name,
+      email,
+      phone: phoneKey(phone) || "",
+    });
 
     const primary = merge.primary;
     const firstIds = a ? await groupIds(db, a.primary) : [first];
