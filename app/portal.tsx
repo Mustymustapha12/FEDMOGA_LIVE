@@ -144,6 +144,12 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
         ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [notice]);
   useEffect(() => {
+    const announce = (event: Event) =>
+      setNotice((event as CustomEvent<string>).detail);
+    window.addEventListener("fedmoga:notice", announce);
+    return () => window.removeEventListener("fedmoga:notice", announce);
+  }, []);
+  useEffect(() => {
     if (adminPage) openAdmin();
   }, [adminPage]);
   useEffect(() => {
@@ -890,6 +896,7 @@ export default function Portal({ adminPage = false }: { adminPage?: boolean }) {
                       "incomplete",
                     ].includes(tab) && (
                       <AdminReports
+                        superAdmin={state.admin.role === "SUPER_ADMIN"}
                         onArchived={() =>
                           void refresh().catch((error) =>
                             setNotice(String(error)),

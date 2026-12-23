@@ -51,3 +51,5 @@ Before production rollout, verify a restorable backup, initialize the additive t
 The recycle bin uses additive archive tables in the same database. A batch stores the initiating account, selected entry and archive timestamp. Separate item rows keep a credential-free snapshot of the records hidden by the batch. The original relational rows remain available to the ledger and for restoration. Reports use the active-record scope. Restoring a batch releases only that batch's exclusions.
 
 Rehearse table creation and restore on a disposable database before rollout. Back up both archive tables with the ledger. An older application revision does not understand the exclusions, so rollback requires keeping reviewer access restricted until archived visibility has been reconciled.
+
+The Recycle Bin can search saved archive snapshots and filter by record type. Archived details display the values recorded when the archive was created, including captured form answers and linked record snapshots. Missing values in older snapshots cannot be recovered from the snapshot. Credentials and payment tokens are excluded from the stored snapshot.

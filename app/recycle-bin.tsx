@@ -52,6 +52,11 @@ export function DeleteEntryButton({
     setError("");
     try {
       await write("archive", id, kind);
+      window.dispatchEvent(
+        new CustomEvent("fedmoga:notice", {
+          detail: "Entry moved to the Recycle Bin.",
+        }),
+      );
       setOpen(false);
       onArchived();
     } catch (failure) {
@@ -109,11 +114,37 @@ export function DeleteEntryButton({
           >
             {busy ? "Moving…" : "Confirm delete"}
           </button>
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <div className="alert alert-danger" role="alert">
+              <strong>Action needed</strong>
+              <p>{error}</p>
+            </div>
+          )}
         </RecordDialog>
       )}
     </>
   );
+}
+
+function formatArchivedAnswers(value: unknown) {
+  if (typeof value !== "string") return "—";
+  try {
+    const answers = JSON.parse(value);
+    if (answers && typeof answers === "object" && !Array.isArray(answers))
+      return (
+        <ul>
+          {Object.entries(answers).map(([key, answer]) => (
+            <li key={key}>
+              <strong>{key}</strong>{" "}
+              {typeof answer === "object"
+                ? JSON.stringify(answer)
+                : String(answer ?? "—")}
+            </li>
+          ))}
+        </ul>
+      );
+  } catch {}
+  return value;
 }
 
 export default function RecycleBin({
@@ -123,6 +154,9 @@ export default function RecycleBin({
   superAdmin: boolean;
   onRestored: () => void;
 }) {
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("");
   const [direction, setDirection] = useState("asc");
   const [page, setPage] = useState(1),
     [revision, setRevision] = useState(0);
@@ -138,10 +172,15 @@ export default function RecycleBin({
     [busy, setBusy] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
-    fetch(endpoint + "?page=" + page + "&direction=" + direction, {
-      cache: "no-store",
-      signal: abort.signal,
-    })
+    fetch(
+      endpoint +
+        "?" +
+        new URLSearchParams({ page: String(page), direction, q: query, kind }),
+      {
+        cache: "no-store",
+        signal: abort.signal,
+      },
+    )
       .then(async (response) => {
         const body = await response.json();
         if (!response.ok)
@@ -152,7 +191,7 @@ export default function RecycleBin({
         if (!abort.signal.aborted) setError(String(failure));
       });
     return () => abort.abort();
-  }, [page, revision, direction]);
+  }, [page, revision, direction, query, kind]);
   async function view(id: string) {
     setError("");
     try {
@@ -189,6 +228,46 @@ export default function RecycleBin({
   return (
     <section>
       <h2>Recycle Bin</h2>
+      <form
+        className="toolbar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setPage(1);
+          setQuery(draft.trim());
+        }}
+      >
+        <label>
+          Search archived entries
+          <input
+            value={draft}
+            maxLength={160}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Name, email, phone or reference"
+          />
+        </label>
+        <label>
+          Record type
+          <select
+            value={kind}
+            onChange={(event) => {
+              setPage(1);
+              setKind(event.target.value);
+            }}
+          >
+            <option value="">All record types</option>
+            {Object.entries(labels)
+              .filter(([key]) => superAdmin || key !== "admin")
+              .map(([key, label]) => (
+                <option value={key} key={key}>
+                  {label}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button type="submit" className="secondary">
+          Search
+        </button>
+      </form>
       <label>
         Sort order
         <select
@@ -203,8 +282,18 @@ export default function RecycleBin({
           <option value="desc">Descending</option>
         </select>
       </label>
-      {notice && <p role="status">{notice}</p>}
-      {error && !selected && <p role="alert">{error}</p>}
+      {notice && (
+        <div className="alert alert-success" role="status">
+          <strong>Action complete</strong>
+          <p>{notice}</p>
+        </div>
+      )}
+      {error && !selected && (
+        <div className="alert alert-danger" role="alert">
+          <strong>Action needed</strong>
+          <p>{error}</p>
+        </div>
+      )}
       {!data && !error && <p role="status">Loading archived entries…</p>}
       {data && (
         <>
@@ -283,15 +372,30 @@ export default function RecycleBin({
           }}
         >
           <p>
-            <strong>{selected.label}</strong> · Archived by {selected.actor}
+            <strong>{selected.label}</strong> · Archived by {selected.actor} on{" "}
+            {new Date(selected.archivedAt).toLocaleString()}
           </p>
-          <ul>
-            {selected.records.map((row) => (
-              <li key={row.kind + ":" + row.sourceId}>
+          {selected.records.map((row) => (
+            <details key={row.kind + ":" + row.sourceId} open>
+              <summary>
                 {labels[row.kind]} · {row.details.label}
-              </li>
-            ))}
-          </ul>
+              </summary>
+              <dl className="record-fields">
+                {Object.entries(row.details)
+                  .filter(([key]) => key !== "label")
+                  .map(([key, value]) => (
+                    <div key={key}>
+                      <dt>{key.replaceAll("_", " ")}</dt>
+                      <dd>
+                        {key === "answers"
+                          ? formatArchivedAnswers(value)
+                          : String(value ?? "—")}
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
+            </details>
+          ))}
           <div className="button-row">
             <a
               className="secondary"
@@ -351,7 +455,12 @@ export default function RecycleBin({
                 </div>
               </fieldset>
             )}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <div className="alert alert-danger" role="alert">
+              <strong>Action needed</strong>
+              <p>{error}</p>
+            </div>
+          )}
         </RecordDialog>
       )}
     </section>

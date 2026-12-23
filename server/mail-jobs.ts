@@ -94,7 +94,9 @@ export async function processMailJobs(
       if (!row) return null;
       const reminder = row.dedupe_key.startsWith(reminderPrefix);
       const safeRetry =
-        reminder || row.dedupe_key.startsWith(badgeMailPrefix + "bulk:");
+        reminder ||
+        row.dedupe_key.startsWith(badgeMailPrefix + "bulk:") ||
+        row.dedupe_key.startsWith("bulk-registration-reminder:");
       const immediate =
         options.now || row.dedupe_key.startsWith("admin-checkout-reminder:");
       if (
@@ -198,6 +200,19 @@ export async function processMailJobs(
           .first();
         if (!token) {
           await finish("SKIPPED", "The account link is no longer active.");
+          continue;
+        }
+      }
+      if (job.dedupe_key.startsWith("bulk-registration-reminder:")) {
+        const payment = await db
+          .prepare(
+            `SELECT p.id FROM ${activeTable("payment")} p WHERE p.id=? AND p.completed=0
+          AND p.status IN ('PENDING','SUCCESS') AND NOT EXISTS(SELECT 1 FROM registrations r WHERE r.payment_id=p.id)`,
+          )
+          .bind(job.payment_id)
+          .first();
+        if (!payment) {
+          await finish("SKIPPED", "Registration no longer needs a reminder.");
           continue;
         }
       }

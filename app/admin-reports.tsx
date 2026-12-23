@@ -199,6 +199,7 @@ export default function AdminReports({
   onManual,
   onBankRecord,
   onArchived,
+  superAdmin = false,
 }: {
   kind: ReportKind;
   mode: string;
@@ -209,6 +210,7 @@ export default function AdminReports({
   onManual?: () => void;
   onBankRecord?: (record: Row) => void;
   onArchived?: () => void;
+  superAdmin?: boolean;
 }) {
   const initial: Record<string, string> =
     workspace === "bank"
@@ -227,6 +229,70 @@ export default function AdminReports({
     [error, setError] = useState("");
   const [history, setHistory] = useState(false),
     [deliveryRevision, setDeliveryRevision] = useState(0);
+  const [recipients, setRecipients] = useState<Record<string, string>>({});
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkAlert, setBulkAlert] = useState<{
+    message: string;
+    error: boolean;
+  } | null>(null);
+  const canBulk = superAdmin && workspace === "incomplete";
+  const eligible = (row: Row) =>
+    canBulk &&
+    !!row.paymentId &&
+    !row.completed &&
+    row.paymentMode === mode &&
+    (row.status === "PENDING" || row.status === "SUCCESS");
+  const visibleRecipients = (result?.rows || []).filter(eligible);
+  const recipientCount = Object.keys(recipients).length;
+  const pageSelected =
+    visibleRecipients.length > 0 &&
+    visibleRecipients.every((row) => recipients[String(row.paymentId)]);
+  function selectRows(rows: Row[], checked: boolean) {
+    const next = { ...recipients };
+    for (const row of rows) {
+      const id = String(row.paymentId);
+      if (checked) next[id] = String(row.name || row.email || id);
+      else delete next[id];
+    }
+    if (Object.keys(next).length > 50) {
+      setBulkAlert({
+        message: "Select up to 50 recipients per batch.",
+        error: true,
+      });
+      return;
+    }
+    setRecipients(next);
+  }
+  async function queueReminders() {
+    if (
+      !window.confirm(
+        "Queue registration reminders for " +
+          recipientCount +
+          " selected recipients?",
+      )
+    )
+      return;
+    setBulkBusy(true);
+    setBulkAlert(null);
+    try {
+      const response = await fetch("/api/admin/payments/bulk-remind", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Object.keys(recipients), confirmed: true }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || "Unable to queue reminders.");
+      setBulkAlert({
+        message: `${data.queued} registration reminders queued. ${data.skipped} skipped because they were already queued today or are no longer eligible.`,
+        error: false,
+      });
+      setRecipients({});
+    } catch (error) {
+      setBulkAlert({ message: String(error), error: true });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
   const params = new URLSearchParams({ kind, ...applied }).toString();
   useEffect(() => {
     const controller = new AbortController();
@@ -414,6 +480,66 @@ export default function AdminReports({
   return (
     <section>
       <h2>{title}</h2>
+      {canBulk && (
+        <div className="toolbar">
+          <button
+            type="button"
+            disabled={!recipientCount || bulkBusy}
+            onClick={() => void queueReminders()}
+          >
+            {bulkBusy
+              ? "Queueing…"
+              : "Queue selected reminders (" + recipientCount + ")"}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!recipientCount || bulkBusy}
+            onClick={() => setRecipients({})}
+          >
+            Clear selection
+          </button>
+          {!!recipientCount && (
+            <details>
+              <summary>Review selected recipients</summary>
+              <ul>
+                {Object.entries(recipients).map(([id, name]) => (
+                  <li key={id}>
+                    {name}{" "}
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={bulkBusy}
+                      onClick={() =>
+                        setRecipients((previous) => {
+                          const next = { ...previous };
+                          delete next[id];
+                          return next;
+                        })
+                      }
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+      {bulkAlert && (
+        <div
+          className={
+            "alert " + (bulkAlert.error ? "alert-danger" : "alert-success")
+          }
+          role={bulkAlert.error ? "alert" : "status"}
+        >
+          <strong>
+            {bulkAlert.error ? "Action needed" : "Action complete"}
+          </strong>
+          <p>{bulkAlert.message}</p>
+        </div>
+      )}
       {workspace === "incomplete" && (
         <p>
           Open a paid entry to share its private registration link. For an
@@ -582,6 +708,19 @@ export default function AdminReports({
               <table className="membership-table">
                 <thead>
                   <tr>
+                    {canBulk && (
+                      <th scope="col">
+                        <input
+                          type="checkbox"
+                          aria-label="Select eligible recipients on this page"
+                          disabled={!visibleRecipients.length || bulkBusy}
+                          checked={pageSelected}
+                          onChange={(e) =>
+                            selectRows(visibleRecipients, e.target.checked)
+                          }
+                        />
+                      </th>
+                    )}
                     {["S/N", ...headers].map((label) => (
                       <th
                         key={label}
@@ -598,6 +737,21 @@ export default function AdminReports({
                 <tbody>
                   {result.rows.map((row, index) => (
                     <tr key={row.rowKey}>
+                      {canBulk && (
+                        <td data-label="Select">
+                          {eligible(row) && (
+                            <input
+                              type="checkbox"
+                              aria-label={"Select " + row.name}
+                              checked={!!recipients[String(row.paymentId)]}
+                              disabled={bulkBusy}
+                              onChange={(e) =>
+                                selectRows([row], e.target.checked)
+                              }
+                            />
+                          )}
+                        </td>
+                      )}
                       <td className="serial-number" data-label="S/N">
                         {reportSequence(
                           (result.page - 1) * result.size + index,

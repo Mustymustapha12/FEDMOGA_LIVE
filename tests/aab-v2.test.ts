@@ -790,6 +790,59 @@ test(
     assert.ok(
       ["SENT", "FAILED", "UNCERTAIN"].includes(attempted?.status || ""),
     );
+    const bulkReminder = "/api/admin/payments/bulk-remind";
+    const selection = { ids: [pendingId, m.id], confirmed: true };
+    assert.equal(
+      (await call(bulkReminder, selection, operatorCookie)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(
+          bulkReminder,
+          { ...selection, confirmed: false },
+          superCookie,
+        )
+      ).status,
+      400,
+    );
+    const bulkResult = await call(bulkReminder, selection, superCookie);
+    assert.equal(bulkResult.status, 200, await bulkResult.clone().text());
+    assert.deepEqual(await bulkResult.json(), { queued: 1, skipped: 1 });
+    assert.deepEqual(
+      await (await call(bulkReminder, selection, superCookie)).json(),
+      { queued: 0, skipped: 2 },
+    );
+    const archiveEndpoint = "/api/admin/recycle-bin";
+    const archiveResponse = await call(
+      archiveEndpoint,
+      { action: "archive", kind: "payment", id: pendingId, confirmed: true },
+      superCookie,
+    );
+    assert.equal(
+      archiveResponse.status,
+      200,
+      await archiveResponse.clone().text(),
+    );
+    const archive = await archiveResponse.json();
+    const archivedSearch = await call(
+      archiveEndpoint + "?q=pending-v2%40example.com&kind=payment",
+      undefined,
+      superCookie,
+    );
+    assert.equal(
+      archivedSearch.status,
+      200,
+      await archivedSearch.clone().text(),
+    );
+    const archiveList = await archivedSearch.json();
+    assert.equal(archiveList.total, 1);
+    assert.equal(archiveList.rows[0].id, archive.id);
+    const details = await (
+      await call(archiveEndpoint + "?id=" + archive.id, undefined, superCookie)
+    ).json();
+    assert.equal(details.records[0].details.email, "pending-v2@example.com");
+    assert.ok(!("token_hash" in details.records[0].details));
     for (const path of ["/", "/login"]) {
       const html = await (await call(path)).text();
       assert.doesNotMatch(html, /<aside\b/);

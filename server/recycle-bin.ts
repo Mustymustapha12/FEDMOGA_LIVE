@@ -189,11 +189,28 @@ function batchScope(actor: Admin) {
 
 export async function recyclePage(actor: Admin, params: URLSearchParams) {
   const { page, size, offset } = paging(params);
-  const scope = batchScope(actor);
+  const filters = [batchScope(actor)];
+  const values: string[] = [];
+  const kind = params.get("kind");
+  if (kind) {
+    if (!selectedKind(kind)) throw new HttpError("Invalid archive type.");
+    filters.push("b.kind=?");
+    values.push(kind);
+  }
+  const query = params.get("q")?.trim().slice(0, 160);
+  if (query) {
+    const search = "%" + query.replace(/[!%_]/g, (match) => "!" + match) + "%";
+    filters.push(
+      "(b.label LIKE ? ESCAPE '!' OR b.actor LIKE ? ESCAPE '!' OR EXISTS(SELECT 1 FROM recycle_records s WHERE s.batch_id=b.id AND s.active=1 AND (s.source_id=? OR s.snapshot LIKE ? ESCAPE '!')))",
+    );
+    values.push(search, search, query, search);
+  }
+  const scope = filters.join(" AND ");
   const direction = params.get("direction") === "desc" ? "DESC" : "ASC";
   const db = database();
   const total = await db
-    .prepare("SELECT COUNT(*) AS n FROM recycle_batches WHERE " + scope)
+    .prepare("SELECT COUNT(*) AS n FROM recycle_batches b WHERE " + scope)
+    .bind(...values)
     .first<{ n: number }>();
   const { results: rows } = await db
     .prepare(
@@ -201,7 +218,7 @@ export async function recyclePage(actor: Admin, params: URLSearchParams) {
       (SELECT COUNT(*) FROM recycle_records r WHERE r.batch_id=b.id) AS records
      FROM recycle_batches b WHERE ${scope} ORDER BY archived_at ${direction},id ${direction} LIMIT ? OFFSET ?`,
     )
-    .bind(size, offset)
+    .bind(...values, size, offset)
     .all<{
       id: string;
       kind: RecycleKind;
