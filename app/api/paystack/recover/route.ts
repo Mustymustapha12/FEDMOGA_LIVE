@@ -62,47 +62,30 @@ export async function POST(req: Request) {
     await rateLimit("recover:" + normalized, 10, 3600_000);
     const p = await database()
       .prepare(
-        `SELECT id,email,status FROM ${activeTable("payment")} payments WHERE reference=? AND completed=0`,
+        `SELECT email,completed FROM ${activeTable("payment")} payments WHERE reference=?`,
       )
       .bind(reference)
-      .first<{ id: string; email: string; status: string }>();
+      .first<{ email: string; completed: number }>();
     if (!p || normalizeRegistrationEmail(p.email) !== normalized)
       throw new HttpError(
         "No unfinished payment matches that email and reference. Check your details or contact FEDMOGA.",
         404,
       );
+    if (p.completed)
+      return Response.json(
+        { registrationComplete: true },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     let token;
     try {
       token = await registrationToken(reference);
     } catch (error) {
-      if (p.status !== "PENDING") throw error;
-      const checkout = await database()
-        .prepare(
-          `SELECT c.authorization_url FROM checkout_links c JOIN ${activeTable("payment")} p ON p.id=c.payment_id WHERE p.id=? AND p.status='PENDING' AND p.completed=0`,
-        )
-        .bind(p.id)
-        .first<{ authorization_url: string }>();
-      if (checkout && error instanceof UnpaidPaymentError) {
-        const url = new URL(checkout.authorization_url);
-        if (
-          url.protocol === "https:" &&
-          url.hostname === "checkout.paystack.com"
-        )
-          return Response.json(
-            { checkoutUrl: url.toString() },
-            { headers: { "Cache-Control": "no-store" } },
-          );
-      }
-      if (
-        checkout ||
-        (!(error instanceof UnpaidPaymentError) &&
-          !(error instanceof HttpError && error.status === 502))
-      )
-        throw error;
-      throw new HttpError(
-        "The earlier checkout has no usable link. Ask FEDMOGA to verify and release the unpaid attempt before paying again.",
-        409,
-      );
+      if (error instanceof UnpaidPaymentError)
+        throw new HttpError(
+          "Paystack confirmed this attempt was unpaid. Ask FEDMOGA to release it so you can start a fresh checkout with the same details. If your bank shows a debit, have FEDMOGA reconcile it first.",
+          409,
+        );
+      throw error;
     }
     if (!token)
       throw new HttpError(

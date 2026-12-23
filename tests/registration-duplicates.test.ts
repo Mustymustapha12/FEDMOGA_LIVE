@@ -379,6 +379,14 @@ test(
         .bind(completed.id)
         .first();
       assert.equal(queuedBadge, null);
+      const alreadyRegistered = await call("/api/paystack/recover", {
+        email: prior.email,
+        reference: receipt.reference,
+      });
+      assert.equal(alreadyRegistered.status, 200);
+      assert.deepEqual(await alreadyRegistered.json(), {
+        registrationComplete: true,
+      });
 
       assert.equal(
         (
@@ -824,11 +832,8 @@ test(
       assert.equal((await checkCheckout()).status, 409);
       providerStatus = "abandoned";
       const resumable = await checkCheckout();
-      assert.equal(resumable.status, 200);
-      assert.equal(
-        (await resumable.json()).checkoutUrl,
-        "https://checkout.paystack.com/synthetic",
-      );
+      assert.equal(resumable.status, 409);
+      assert.match((await resumable.json()).error, /release it/);
       const unpurged = await archiveEntry(rootActor, {
         kind: "payment",
         id: unpaid.id,

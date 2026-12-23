@@ -264,11 +264,13 @@ test(
           .first(),
       );
       assert.equal(await verifyPayment(reference), null);
-      assert.equal(
-        (await recover(request("/api/paystack/recover", { email, reference })))
-          .status,
-        404,
+      const completedRecovery = await recover(
+        request("/api/paystack/recover", { email, reference }),
       );
+      assert.equal(completedRecovery.status, 200);
+      assert.deepEqual(await completedRecovery.json(), {
+        registrationComplete: true,
+      });
       assert.equal((await webhook(hook(signature))).status, 200);
     } finally {
       globalThis.fetch = original;

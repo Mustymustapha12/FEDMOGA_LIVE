@@ -2,9 +2,14 @@ import { UnpaidPaymentError } from "../../../../server/payment-validation";
 import { activeRecord } from "../../../../server/active-records";
 import { database, decryptToken, errorResponse } from "../../../lib";
 import { appOrigin } from "../../../../server/security";
-import { verifyPayment } from "../../../paystack";
+import { registrationToken } from "../../../../server/manual-payments";
 function paymentNotice(
-  notice: "reminder-expired" | "checkout-unavailable" | "verification-pending",
+  notice:
+    | "reminder-expired"
+    | "checkout-unavailable"
+    | "verification-pending"
+    | "checkout-unpaid"
+    | "complete",
 ) {
   return new Response(null, {
     status: 303,
@@ -39,35 +44,21 @@ export async function GET(req: Request) {
       .bind(data.id)
       .first<{ reference: string; completed: number; status: string }>();
     if (!p) return paymentNotice("checkout-unavailable");
-    if (p.completed) return Response.redirect(appOrigin() + "/member", 303);
-    let canResume = false;
+    if (p.completed) return paymentNotice("complete");
     try {
-      const continuation = await verifyPayment(p.reference);
+      const continuation = await registrationToken(p.reference);
       if (continuation)
         return Response.redirect(
           appOrigin() + "/?continue=" + continuation,
           303,
         );
+      return paymentNotice("complete");
     } catch (error) {
-      canResume = error instanceof UnpaidPaymentError;
+      if (error instanceof UnpaidPaymentError)
+        return paymentNotice("checkout-unpaid");
+      if (p.status === "FAILED") return paymentNotice("checkout-unavailable");
+      return paymentNotice("verification-pending");
     }
-    if (p.status === "FAILED") return paymentNotice("checkout-unavailable");
-    const checkout = await database()
-      .prepare(
-        "SELECT authorization_url FROM checkout_links WHERE payment_id=?",
-      )
-      .bind(data.id)
-      .first<{ authorization_url: string }>();
-    if (checkout && canResume) {
-      const target = new URL(checkout.authorization_url);
-      if (
-        target.protocol === "https:" &&
-        target.hostname === "checkout.paystack.com"
-      )
-        return Response.redirect(target, 303);
-    }
-    if (checkout) return paymentNotice("verification-pending");
-    return paymentNotice("checkout-unavailable");
   } catch (e) {
     return errorResponse(e);
   }

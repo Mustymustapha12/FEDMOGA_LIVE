@@ -297,7 +297,7 @@ test(
     assert.equal(resumeResult.status, 303);
     assert.equal(
       resumeResult.headers.get("location"),
-      origin + "/?payment=checkout-unavailable",
+      origin + "/?payment=verification-pending",
     );
     const badReminder = await realFetch(
       base + "/api/paystack/resume?token=invalid",
